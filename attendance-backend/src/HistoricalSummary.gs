@@ -64,9 +64,53 @@ var HISTORICAL_SUMMARY_SHEET_NAME = 'Historical Summary';
  */
 function getHistoricalSummaryHeaders_() {
   return ['Year', 'Month', 'EmployeeID', 'Name', 'Department',
-    'Days Worked', 'Late Count', 'Over Count', 'OT (min)', 'OT (Quarter)', 'OT Pay (Baht)', 'Special Allowance (Baht)']
+    'Days Worked', 'Late Count', 'Over Count', 'OT (min)', 'OT (Quarter)', 'OT Pay (Baht)', 'Special Allowance (Baht)',
+    'Unpaid Leave Deduction (Baht)']
     .concat(LEAVE_COUNT_TYPES)
     .concat(['Note']);
+}
+
+/**
+ * Cell note for the "Unpaid Leave Deduction (Baht)" header -- this column is
+ * blank by default (today's behavior: estimate from salary/30 x Unpaid Leave
+ * days off whatever that calendar month's own "Salary YYYY-MM" sheet
+ * contains, which usually doesn't exist for a backfilled month, so it's
+ * usually blank anyway) or a directly-typed real amount, used as-is and
+ * never recomputed -- same "typed, authoritative" convention this sheet's
+ * own "OT Pay (Baht)" column already follows one column over. Added as a
+ * hover note (same pattern as OT_ELIGIBLE_HEADER_NOTE, Report.gs) since an
+ * admin asked where to type a real historical deduction and the column
+ * simply didn't exist yet.
+ */
+var HISTORICAL_UNPAID_DEDUCTION_HEADER_NOTE = 'Leave blank to estimate from Salary ÷ 30 × Unpaid Leave days (only if a "Salary YYYY-MM" sheet exists for this month -- usually it won\'t for a backfilled month, so this stays blank). Type the real amount actually deducted to use that instead of the estimate.';
+
+/**
+ * Inserts/relabels column 13 ("Unpaid Leave Deduction (Baht)", between
+ * "Special Allowance (Baht)" and "Annual Leave") so the sheet's physical
+ * layout always matches getHistoricalSummaryHeaders_()'s current shape.
+ * Detects the OLD shape by header TEXT at the exact expected position
+ * rather than by column count (buildSalarySheet_'s approach for its own
+ * "OT Eligible" column, Report.gs) -- a mid-row insert needs to know
+ * specifically whether column 13 is still "Annual Leave" (not yet migrated)
+ * before shifting it right, which a bare count can't tell apart from some
+ * other future column being added at the end. Safe to call on every
+ * read/write touch point: a no-op once the header already reads correctly.
+ */
+function ensureHistoricalSummaryUnpaidDeductionColumn_(sheet) {
+  var col = 13;
+  var header = 'Unpaid Leave Deduction (Baht)';
+  var current = sheet.getRange(1, col).getValue();
+  if (current === header) {
+    sheet.getRange(1, col).setNote(HISTORICAL_UNPAID_DEDUCTION_HEADER_NOTE);
+    return;
+  }
+  if (current === 'Annual Leave') {
+    // Shifts "Annual Leave".."Note" one column to the right; every existing
+    // row's new column 13 cell comes back blank, which is exactly "no
+    // override, keep the old estimate behavior" -- no data migration needed.
+    sheet.insertColumnBefore(col);
+  }
+  sheet.getRange(1, col).setValue(header).setNote(HISTORICAL_UNPAID_DEDUCTION_HEADER_NOTE);
 }
 
 /**
@@ -99,6 +143,7 @@ function getOrCreateHistoricalSummarySheet_() {
         if (!sheet) throw e; // genuinely something else went wrong -- don't swallow that
       }
     }
+    ensureHistoricalSummaryUnpaidDeductionColumn_(sheet);
     return sheet;
   } finally {
     if (haveLock) lock.releaseLock();
@@ -202,6 +247,7 @@ function getHistoricalSummaryForMonth_(year, month) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(HISTORICAL_SUMMARY_SHEET_NAME);
   if (!sheet) return {};
+  ensureHistoricalSummaryUnpaidDeductionColumn_(sheet);
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return {};
 
@@ -210,6 +256,7 @@ function getHistoricalSummaryForMonth_(year, month) {
   var monthCol = headers.indexOf('Month');
   var idCol = headers.indexOf('EmployeeID');
   var otPayCol = headers.indexOf('OT Pay (Baht)');
+  var unpaidDeductionCol = headers.indexOf('Unpaid Leave Deduction (Baht)');
 
   var data = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
   var byEmployee = {};
@@ -228,6 +275,11 @@ function getHistoricalSummaryForMonth_(year, month) {
       otMinutesTotal: num('OT (min)'),
       otQuartersTotal: num('OT (Quarter)'),
       otPay: row[otPayCol] === '' ? '' : Number(row[otPayCol]) || 0,
+      // Blank = no override, fall through to the existing salary/30xdays
+      // estimate in getEffectiveMonthTotals_/getEffectiveYearTotals_; a
+      // typed number is the real deducted amount, used as-is -- same
+      // blank-vs-number convention as otPay just above.
+      unpaidLeaveDeductionTyped: row[unpaidDeductionCol] === '' ? '' : (Number(row[unpaidDeductionCol]) || 0),
       leaveCounts: leaveCounts
     };
   });
@@ -276,6 +328,10 @@ function getEffectiveMonthTotals_(emp, dayLogsForEmployee, scheduledShiftsForEmp
   var realLeaveCounts = countLeavesForEmployee_(scheduledShiftsForMonth, emp.EmployeeID);
 
   var result;
+  // undefined = no typed override this month, fall through to the existing
+  // salary/30xdays estimate below; only ever set on the historical-fallback
+  // branch -- a real-data month never reads this sheet at all.
+  var historicalDeductionOverride;
   if (hasRealData) {
     result = {
       daysWorked: realTotals.daysWorked, lateCount: realTotals.lateCount, overCount: realTotals.overCount,
@@ -309,6 +365,9 @@ function getEffectiveMonthTotals_(emp, dayLogsForEmployee, scheduledShiftsForEmp
         // a bug to work around.
         lateDays: [], overDays: []
       };
+      if (historical.unpaidLeaveDeductionTyped !== '') {
+        historicalDeductionOverride = historical.unpaidLeaveDeductionTyped;
+      }
     }
   }
 
@@ -319,8 +378,13 @@ function getEffectiveMonthTotals_(emp, dayLogsForEmployee, scheduledShiftsForEmp
   // Allowance's live-only convention does NOT need to apply here. Computed
   // BEFORE the otEligibleThisMonth override below and never touched by
   // it -- Unpaid Leave deduction has nothing to do with the OT Eligible
-  // override, must never be zeroed by it.
-  result.unpaidLeaveDeduction = computeUnpaidLeaveDeduction_(emp, salaryForMonth, result.leaveCounts['Unpaid Leave']);
+  // override, must never be zeroed by it. A historicalDeductionOverride
+  // (the sheet's own typed "Unpaid Leave Deduction (Baht)" cell) always wins
+  // over the estimate when present -- same "typed, authoritative, never
+  // recomputed" convention as this row's own OT Pay (Baht).
+  result.unpaidLeaveDeduction = (historicalDeductionOverride !== undefined)
+    ? historicalDeductionOverride
+    : computeUnpaidLeaveDeduction_(emp, salaryForMonth, result.leaveCounts['Unpaid Leave']);
 
   if (otEligibleThisMonth === false) {
     result.otMinutesTotal = 0;
@@ -397,6 +461,17 @@ function getEffectiveYearTotals_(emp, fiscalMonths, employeeTotals, monthsWithRe
 
   fiscalMonths.forEach(function (fm) {
     var key = fm.calYear + '-' + fm.calMonth;
+    var hasRealThisMonth = !!monthsWithRealData[emp.EmployeeID + '|' + key];
+    // historicalByMonth is already read once per fiscal month by the caller
+    // (same map getEffectiveMonthTotals_ would be given for this month) --
+    // reused here rather than threading a brand-new parameter through. Only
+    // meaningful when this employee has NO real data this fiscal month,
+    // same precedent as getEffectiveMonthTotals_'s own override.
+    var historicalThisMonth = (historicalByMonth[key] || {})[emp.EmployeeID];
+    var deductionOverride = (!hasRealThisMonth && historicalThisMonth && historicalThisMonth.unpaidLeaveDeductionTyped !== '')
+      ? historicalThisMonth.unpaidLeaveDeductionTyped
+      : undefined;
+
     // Independent of the real-data/Historical branching below (the day
     // count for this month was already resolved by
     // leaveCountsAndDetailForYear_ regardless of source) and of
@@ -405,7 +480,10 @@ function getEffectiveYearTotals_(emp, fiscalMonths, employeeTotals, monthsWithRe
     // (same as the OT/days-worked branches' own "nothing on file" skip
     // just below), not a real 0.
     var unpaidDaysThisMonth = unpaidLeaveDaysByMonth[key];
-    if (unpaidDaysThisMonth !== undefined) {
+    if (deductionOverride !== undefined) {
+      unpaidLeaveDeductionSum += deductionOverride;
+      anyUnpaidEligible = true;
+    } else if (unpaidDaysThisMonth !== undefined) {
       var salaryForUnpaid = (salaryCache[key] || {})[emp.EmployeeID];
       var monthDeduction = computeUnpaidLeaveDeduction_(emp, salaryForUnpaid, unpaidDaysThisMonth);
       if (monthDeduction !== '') { unpaidLeaveDeductionSum += monthDeduction; anyUnpaidEligible = true; }
@@ -415,7 +493,7 @@ function getEffectiveYearTotals_(emp, fiscalMonths, employeeTotals, monthsWithRe
     // not drag down months after it, or vice versa.
     var otEligibleThisMonth = (otEligibilityCache[key] || {})[emp.EmployeeID] !== false;
 
-    if (monthsWithRealData[emp.EmployeeID + '|' + key]) {
+    if (hasRealThisMonth) {
       var mt = monthlyTotals[key] || { daysWorked: 0, lateCount: 0, overCount: 0 };
       daysWorked += mt.daysWorked;
       lateCount += mt.lateCount;
@@ -434,7 +512,7 @@ function getEffectiveYearTotals_(emp, fiscalMonths, employeeTotals, monthsWithRe
       return;
     }
 
-    var historical = (historicalByMonth[key] || {})[emp.EmployeeID];
+    var historical = historicalThisMonth;
     if (!historical) return;
     daysWorked += historical.daysWorked;
     lateCount += historical.lateCount;
