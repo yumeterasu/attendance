@@ -1430,13 +1430,24 @@ function buildMyAttendanceDays_(year, month, dayLogs, scheduledShiftsForMonth, t
     // Shift, which always has a real OUT here but never a Shift value of
     // its own. Nothing to be "late" or earn OT against without a real IN.
     if (entry) {
+      // note mirrors the exact same "does this look like a real shift
+      // clock-time, or a label like Sick Leave/Holiday" check the
+      // no-entry-at-all branch below already applies -- without it, a day
+      // with ANY stray log row (e.g. a Break tapped with no matching IN;
+      // aggregateMonthLogs_, Report.gs, stubs an entry for that day
+      // regardless of what kind of row caused it) silently dropped its
+      // leave/holiday label even though `shift` just above had already
+      // resolved it correctly -- the Kiosk only ever renders `note`, never
+      // `shift`, so the label never reached the screen (real bug, caught
+      // 2026-12-01 investigating a Sick Leave day showing blank).
+      var strayRowShiftLabel = entry.shift || scheduled || '';
       days.push({
         day: d,
         date: Utilities.formatDate(new Date(year, month - 1, d), tz, 'yyyy-MM-dd'),
         timeIn: '',
         timeOut: entry.timeOut ? Utilities.formatDate(entry.timeOut, tz, 'HH:mm') : '',
-        shift: entry.shift || scheduled || '',
-        note: '',
+        shift: strayRowShiftLabel,
+        note: (strayRowShiftLabel && !/\d{1,2}:\d{2}/.test(strayRowShiftLabel)) ? strayRowShiftLabel : '',
         late: false,
         ot: !!(entry.otMinutes || entry.otQuarters),
         otMinutes: entry.otMinutes || 0,
