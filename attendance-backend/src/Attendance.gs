@@ -1275,6 +1275,20 @@ function otUnitForDepartment_(department) {
 }
 
 /**
+ * Whether a Schedule-sheet shift cell's text looks like a real clock-time
+ * shift range (e.g. "8:00-17:00") as opposed to a label like "Sick Leave"/
+ * "Holiday"/anything else non-time-based. Factored out of
+ * buildMyAttendanceDays_ (2026-12-01, code review) since the same check was
+ * duplicated verbatim across two of its branches -- a future change to what
+ * counts as "looks like a real shift" (e.g. a 24-hour edge case) must only
+ * ever need to change here, not risk updating one copy and missing the
+ * other.
+ */
+function looksLikeScheduleLabel_(text) {
+  return !!text && !/\d{1,2}:\d{2}/.test(text);
+}
+
+/**
  * Builds the { day, date, timeIn, timeOut, shift, note, late, ot, otMinutes,
  * otQuarters } list for one employee's one month, shared by
  * handleKioskMyAttendance_ (one month), handleKioskMyAttendanceBulk_ (many
@@ -1423,33 +1437,45 @@ function buildMyAttendanceDays_(year, month, dayLogs, scheduledShiftsForMonth, t
     // Non-Event day with a stray OUT-only row (no matching IN) -- same case
     // as above, just without an Event day's synthetic official hours to
     // fall back on. The real OUT time shows; Shift falls back to whatever's
-    // scheduled that day (entry.shift itself is blank here -- it's only
-    // ever recorded on the IN row) so a reference label still shows, same
-    // parity with Report.gs's writeMonthlyReportData_ its own comment
-    // promises -- most relevantly the END day of an overnight Special
-    // Shift, which always has a real OUT here but never a Shift value of
-    // its own. Nothing to be "late" or earn OT against without a real IN.
+    // scheduled that day -- entry.shift (aggregateMonthLogs_, Report.gs) is
+    // only ever written in the same block that sets timeIn, and this branch
+    // is only reached when timeIn is falsy, so entry.shift is provably
+    // always '' here; `scheduled` is the only real source -- most relevantly
+    // the END day of an overnight Special Shift, which always has a real
+    // OUT here but never a Shift value of its own. Nothing to be "late" or
+    // earn OT against without a real IN.
     if (entry) {
-      // note mirrors the exact same "does this look like a real shift
-      // clock-time, or a label like Sick Leave/Holiday" check the
-      // no-entry-at-all branch below already applies -- without it, a day
-      // with ANY stray log row (e.g. a Break tapped with no matching IN;
-      // aggregateMonthLogs_, Report.gs, stubs an entry for that day
-      // regardless of what kind of row caused it) silently dropped its
-      // leave/holiday label even though `shift` just above had already
-      // resolved it correctly -- the Kiosk only ever renders `note`, never
-      // `shift`, so the label never reached the screen (real bug, caught
-      // 2026-12-01 investigating a Sick Leave day showing blank).
-      var strayRowShiftLabel = entry.shift || scheduled || '';
+      var strayRowShiftLabel = scheduled || '';
+      // A day with ANY stray log row (e.g. a Break tapped with no matching
+      // IN; aggregateMonthLogs_ stubs an entry for that day regardless of
+      // what kind of row caused it) used to always render note: '' here,
+      // silently dropping a Sick-Leave/Holiday-type label even when
+      // looksLikeScheduleLabel_ would say it's one -- the Kiosk only ever
+      // renders `note`, never `shift` (real bug, caught 2026-12-01
+      // investigating a Sick Leave day showing blank). Fixed below, but
+      // ONLY when there's no real OT/overBreak signal to show instead --
+      // a stray row can carry genuine OT (e.g. the overnight-shift END day
+      // above, or a backdated OT add on a day Schedule happens to label a
+      // day off) and that figure is money, so it must keep taking priority
+      // over a same-day label exactly like it already did before this fix
+      // (code review caught the label silently swallowing it otherwise).
+      // Single source of truth for "does this stray row carry real OT" --
+      // fed into both `ot` below and the note-suppression check, so a
+      // future change to what counts as OT here (a third OT-bearing field,
+      // a new eligibility check) can't update one and silently leave the
+      // other stale, same reasoning as factoring looksLikeScheduleLabel_
+      // out above.
+      var strayRowHasOt = !!(entry.otMinutes || entry.otQuarters);
+      var strayRowHasOtOrOverBreak = strayRowHasOt || overBreak;
       days.push({
         day: d,
         date: Utilities.formatDate(new Date(year, month - 1, d), tz, 'yyyy-MM-dd'),
         timeIn: '',
         timeOut: entry.timeOut ? Utilities.formatDate(entry.timeOut, tz, 'HH:mm') : '',
         shift: strayRowShiftLabel,
-        note: (strayRowShiftLabel && !/\d{1,2}:\d{2}/.test(strayRowShiftLabel)) ? strayRowShiftLabel : '',
+        note: (!strayRowHasOtOrOverBreak && looksLikeScheduleLabel_(strayRowShiftLabel)) ? strayRowShiftLabel : '',
         late: false,
-        ot: !!(entry.otMinutes || entry.otQuarters),
+        ot: strayRowHasOt,
         otMinutes: entry.otMinutes || 0,
         otQuarters: entry.otQuarters || 0,
         overBreak: overBreak
@@ -1465,7 +1491,7 @@ function buildMyAttendanceDays_(year, month, dayLogs, scheduledShiftsForMonth, t
     // so a brand new option (e.g. "Sick Leave") works here the moment it's
     // added to the Shift dropdown -- nothing in this function needs to
     // change for it.
-    if (scheduled && !/\d{1,2}:\d{2}/.test(scheduled)) {
+    if (looksLikeScheduleLabel_(scheduled)) {
       days.push({
         day: d,
         date: Utilities.formatDate(new Date(year, month - 1, d), tz, 'yyyy-MM-dd'),
