@@ -2377,7 +2377,20 @@ export default function KioskScreen({ navigation }: Props) {
             already override individually, but setting it here too avoids
             depending on that). */}
         <View style={{ width: '100%' }} onLayout={(e: LayoutChangeEvent) => setAboveGridHeight(e.nativeEvent.layout.height)}>
-        <Text style={[styles.title, styles.titleDark]}>{scheduleData.name}</Text>
+        <View style={styles.scheduleTitleRow}>
+          <Text style={[styles.title, styles.titleDark, styles.scheduleTitleText]}>{scheduleData.name}</Text>
+          <Pressable
+            style={styles.scheduleRefreshButton}
+            disabled={isLoadingSchedule || isChangingScheduleMonth}
+            onPress={refreshScheduleMonth}
+          >
+            {isLoadingSchedule || isChangingScheduleMonth ? (
+              <ActivityIndicator color={SCHEDULE_ACCENT_DARK} size="small" />
+            ) : (
+              <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
+            )}
+          </Pressable>
+        </View>
         <View style={styles.monthNavRow}>
           <Pressable
             style={styles.monthNavButton}
@@ -2399,17 +2412,6 @@ export default function KioskScreen({ navigation }: Props) {
             onPress={goToNextScheduleMonth}
           >
             <Text style={[styles.monthNavArrow, isAtCurrentScheduleMonth && styles.monthNavArrowDisabled]}>›</Text>
-          </Pressable>
-          <Pressable
-            style={styles.scheduleRefreshButton}
-            disabled={isLoadingSchedule || isChangingScheduleMonth}
-            onPress={refreshScheduleMonth}
-          >
-            {isLoadingSchedule || isChangingScheduleMonth ? (
-              <ActivityIndicator color={SCHEDULE_ACCENT_DARK} size="small" />
-            ) : (
-              <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
-            )}
           </Pressable>
         </View>
         {scheduleMonthNavError && <Text style={styles.errorText}>{scheduleMonthNavError}</Text>}
@@ -3320,38 +3322,47 @@ const styles = StyleSheet.create({
   breakStatusValue: { fontFamily: FONT_DISPLAY_BOLD, color: SAGE },
   breakStatusEstimateTag: { fontFamily: FONT_BODY_MEDIUM, color: TEXT_MUTED },
   breakStatusOver: { fontSize: 13.5, fontFamily: FONT_DISPLAY_BOLD, color: BUTTER, textAlign: 'center', marginTop: 2 },
-  // position:'relative' so scheduleRefreshButton below can anchor to this
-  // row specifically (not the whole screen) -- it needs to sit at a fixed,
-  // predictable vertical spot (below the title, never affecting layout
-  // above it), but a screen-corner absolute position (like netStatusDot/
-  // cornerButton elsewhere in this file) would either overlap a long
-  // employee name in the centered title above, or require knowing the
-  // title's rendered height ahead of time. Anchoring to this row instead
-  // means it's always exactly level with the ‹ Month Year › cluster.
-  monthNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 4, position: 'relative' },
+  monthNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 4 },
   monthNavButton: { padding: 8, borderRadius: 999 },
   monthNavButtonDisabled: { opacity: 0.3 },
   monthNavArrow: { fontSize: 28, fontFamily: FONT_DISPLAY_BOLD, color: SCHEDULE_ACCENT_DARK, lineHeight: 30 },
   monthNavArrowDisabled: { color: TEXT_MUTED },
   monthNavLoading: { width: 120 },
-  // position:'absolute' deliberately takes this OUT of monthNavRow's flex
-  // flow -- it floats at the row's right edge without shifting or widening
-  // the centered ‹ / month label / › cluster, and (just as importantly)
-  // without adding any height anywhere on screen: cellHeight above is
-  // computed by subtracting the measured height of everything above the
-  // calendar grid, so a genuinely new ROW here would shrink every calendar
-  // cell (or force scrolling) just to fit a Refresh button -- confirmed as
-  // the one thing to avoid per live feedback 2026-12-03. top:0+bottom:0
-  // stretches this to the row's full height so justifyContent:'center'
-  // vertically centers the glyph level with the ‹ › arrows.
-  scheduleRefreshButton: { position: 'absolute', top: 0, bottom: 0, right: 0, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 10 },
+  // Refresh button moved here, next to the employee's own name, after live
+  // feedback that its first spot (inside monthNavRow, next to the ‹ › month
+  // arrows) rendered too thin/easy to miss (2026-12-03). flex:1 on the name
+  // Text (scheduleTitleText, below) lets a long name keep wrapping/centering
+  // the way styles.title already does everywhere else, while this row's
+  // fixed-size button never gets squeezed by it.
+  scheduleTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', gap: 10, marginBottom: 8 },
+  // flexShrink (not flex:1) -- a short name keeps its own natural width so
+  // the name+button pair centers as one group (matching monthNavRow's own
+  // centered-group look just below); flexShrink still lets a long name wrap
+  // to 2 lines instead of overflowing past the button or off the screen.
+  scheduleTitleText: { flexShrink: 1, marginBottom: 0 },
+  // A real filled circle with a border (not just a bare glyph floating in
+  // empty space, which is what read as "too thin" above) -- makes this
+  // unmistakably a tappable button at a glance, same visual weight as a
+  // small icon button anywhere else in this app.
+  scheduleRefreshButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: SCHEDULE_BORDER
+  },
   // No fontFamily override here (unlike monthNavArrow's '‹'/'›', which are
   // plain Latin punctuation Baloo2 covers just fine) -- '⟳' is a Miscellaneous
   // Symbols character a display webfont like Baloo2 is unlikely to include,
   // which would silently render as a tofu/empty box. Leaving fontFamily
   // unset falls back to the system font (Roboto on Android), which has
-  // reliable Unicode symbol coverage.
-  scheduleRefreshGlyph: { fontSize: 20, color: SCHEDULE_ACCENT_DARK },
+  // reliable Unicode symbol coverage. fontWeight:'bold' + a larger size (up
+  // from the original 20) is the other half of the "too thin" fix -- Roboto
+  // bolds a plain Unicode arrow glyph just fine, same as it would any letter.
+  scheduleRefreshGlyph: { fontSize: 26, fontWeight: 'bold', color: SCHEDULE_ACCENT_DARK },
   staleBanner: {
     flexDirection: 'row',
     alignItems: 'center',
