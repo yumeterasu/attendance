@@ -2045,7 +2045,7 @@ export default function KioskScreen({ navigation }: Props) {
   // PIN from the original lookup -- no re-entry, no leaving scheduleResult.
   // Always one step at a time (prev/next), so there's never a reason to
   // reach for year/month directly.
-  const goToScheduleMonth = async (year: number, month: number) => {
+  const goToScheduleMonth = async (year: number, month: number, force: boolean = false) => {
     if (isChangingScheduleMonthRef.current) return;
     // Set synchronously, before any await below -- otherwise a fast
     // double-tap could both read this as still false (neither call has
@@ -2066,7 +2066,12 @@ export default function KioskScreen({ navigation }: Props) {
     // syncScheduleHistory may have already fetched.
     const now = new Date();
     const isCurrentMonth = year === now.getFullYear() && month === now.getMonth() + 1;
-    if (!isCurrentMonth) {
+    // force (the new Refresh button's past-month path) skips this whole
+    // cache-read branch on purpose -- it exists specifically to bypass a
+    // cache that might be outdated (an admin backdated/recomputed this
+    // month after syncScheduleHistory last wrote it), so honoring a cache
+    // hit here would defeat the one thing the button is for.
+    if (!isCurrentMonth && !force) {
       const cached = await getCachedScheduleMonth(scheduleAuthPin, year, month);
       // Staleness here means resetSchedule (or a newer goToScheduleMonth
       // call, which bumps this same ref) already ran and is the one
@@ -2130,6 +2135,18 @@ export default function KioskScreen({ navigation }: Props) {
       setScheduleStaleAt(null);
       if (isCurrentMonth) {
         cacheCurrentScheduleSnapshot(scheduleAuthPin, safeResult);
+      } else {
+        // Without this, a force=true refresh (the new Refresh button, past-
+        // month path) would fetch correct fresh data and show it once, but
+        // leave the OLD cache entry on disk untouched -- the very next
+        // Prev/Next tap away and back to this same month would hit that
+        // untouched cache (the name-match branch above) and silently
+        // revert to the stale numbers this refresh was just used to fix.
+        // Also covers the plain cache-miss live fetch just above (force
+        // left false) -- that path never wrote this month's cache either,
+        // so a cache miss would otherwise go live every single time instead
+        // of being filled in for next time.
+        cacheScheduleMonth(scheduleAuthPin, safeResult);
       }
     } else {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -2155,6 +2172,27 @@ export default function KioskScreen({ navigation }: Props) {
   const now_ = new Date();
   const isAtCurrentScheduleMonth =
     !scheduleData || (scheduleData.year === now_.getFullYear() && scheduleData.month === now_.getMonth() + 1);
+
+  // Persistent Refresh button on scheduleResult (added 2026-12-03, in
+  // addition to the stale banner's own Refresh above, which only ever
+  // appears after a FAILED live fetch) -- lets an employee force a reload
+  // of whatever month is on screen at will, since a PAST month is served
+  // from syncScheduleHistory's once-a-login/once-a-day cache and can go
+  // stale if an admin backdates or recomputes that month afterward.
+  // Always routed through goToScheduleMonth, not submitSchedulePin -- a
+  // first version called submitSchedulePin for the current month (the same
+  // function the stale banner's own Refresh button uses), but that also
+  // re-fires syncScheduleHistory (a full 12-month bulk re-sync) on every
+  // single tap, which this button has no need for since it only ever
+  // touches one month. goToScheduleMonth already treats the current month
+  // as "always live, never cached" on its own (see isCurrentMonth below),
+  // so force=true only actually changes anything for a past month -- it's
+  // passed unconditionally here anyway since it's harmless for the current
+  // month and keeps this call site simple.
+  const refreshScheduleMonth = () => {
+    if (!scheduleData || isLoadingSchedule || isChangingScheduleMonth) return;
+    goToScheduleMonth(scheduleData.year, scheduleData.month, true);
+  };
 
   const onScheduleKeyPress = (key: string) => {
     if (isLoadingSchedule) return;
@@ -2361,6 +2399,17 @@ export default function KioskScreen({ navigation }: Props) {
             onPress={goToNextScheduleMonth}
           >
             <Text style={[styles.monthNavArrow, isAtCurrentScheduleMonth && styles.monthNavArrowDisabled]}>›</Text>
+          </Pressable>
+          <Pressable
+            style={styles.scheduleRefreshButton}
+            disabled={isLoadingSchedule || isChangingScheduleMonth}
+            onPress={refreshScheduleMonth}
+          >
+            {isLoadingSchedule || isChangingScheduleMonth ? (
+              <ActivityIndicator color={SCHEDULE_ACCENT_DARK} size="small" />
+            ) : (
+              <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
+            )}
           </Pressable>
         </View>
         {scheduleMonthNavError && <Text style={styles.errorText}>{scheduleMonthNavError}</Text>}
@@ -3271,12 +3320,38 @@ const styles = StyleSheet.create({
   breakStatusValue: { fontFamily: FONT_DISPLAY_BOLD, color: SAGE },
   breakStatusEstimateTag: { fontFamily: FONT_BODY_MEDIUM, color: TEXT_MUTED },
   breakStatusOver: { fontSize: 13.5, fontFamily: FONT_DISPLAY_BOLD, color: BUTTER, textAlign: 'center', marginTop: 2 },
-  monthNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 4 },
+  // position:'relative' so scheduleRefreshButton below can anchor to this
+  // row specifically (not the whole screen) -- it needs to sit at a fixed,
+  // predictable vertical spot (below the title, never affecting layout
+  // above it), but a screen-corner absolute position (like netStatusDot/
+  // cornerButton elsewhere in this file) would either overlap a long
+  // employee name in the centered title above, or require knowing the
+  // title's rendered height ahead of time. Anchoring to this row instead
+  // means it's always exactly level with the ‹ Month Year › cluster.
+  monthNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 4, position: 'relative' },
   monthNavButton: { padding: 8, borderRadius: 999 },
   monthNavButtonDisabled: { opacity: 0.3 },
   monthNavArrow: { fontSize: 28, fontFamily: FONT_DISPLAY_BOLD, color: SCHEDULE_ACCENT_DARK, lineHeight: 30 },
   monthNavArrowDisabled: { color: TEXT_MUTED },
   monthNavLoading: { width: 120 },
+  // position:'absolute' deliberately takes this OUT of monthNavRow's flex
+  // flow -- it floats at the row's right edge without shifting or widening
+  // the centered ‹ / month label / › cluster, and (just as importantly)
+  // without adding any height anywhere on screen: cellHeight above is
+  // computed by subtracting the measured height of everything above the
+  // calendar grid, so a genuinely new ROW here would shrink every calendar
+  // cell (or force scrolling) just to fit a Refresh button -- confirmed as
+  // the one thing to avoid per live feedback 2026-12-03. top:0+bottom:0
+  // stretches this to the row's full height so justifyContent:'center'
+  // vertically centers the glyph level with the ‹ › arrows.
+  scheduleRefreshButton: { position: 'absolute', top: 0, bottom: 0, right: 0, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 10 },
+  // No fontFamily override here (unlike monthNavArrow's '‹'/'›', which are
+  // plain Latin punctuation Baloo2 covers just fine) -- '⟳' is a Miscellaneous
+  // Symbols character a display webfont like Baloo2 is unlikely to include,
+  // which would silently render as a tofu/empty box. Leaving fontFamily
+  // unset falls back to the system font (Roboto on Android), which has
+  // reliable Unicode symbol coverage.
+  scheduleRefreshGlyph: { fontSize: 20, color: SCHEDULE_ACCENT_DARK },
   staleBanner: {
     flexDirection: 'row',
     alignItems: 'center',
