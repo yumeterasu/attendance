@@ -1340,6 +1340,42 @@ function buildMyAttendanceDays_(year, month, dayLogs, scheduledShiftsForMonth, t
     // shift-type branches below so every one of them (including the
     // no-real-punch Event-day branch) can carry the same value.
     var overBreak = !!(entry && entry.breakMinutes > DAILY_BREAK_BUDGET_MINUTES);
+    // A day the Schedule sheet marks as a full day off (FULL_DAY_OFF_SHIFTS
+    // -- Annual/Sick/Unpaid/Paid Special/Substitutional/Maternity Leave, or
+    // Holiday) always shows that label on My Schedule here, even when a
+    // real IN (or stray OUT-only/Break) row already exists for that day --
+    // an employee who came in, then went home sick, and got that day
+    // relabeled Leave by an admin afterward should see "Sick Leave" here,
+    // not their own now-meaningless clock-in time (real feedback
+    // 2026-12-03; whether they ever tapped OUT doesn't matter either way).
+    // Checked BEFORE the real-IN branch just below, which is the one that
+    // would otherwise win unconditionally -- deliberately NOT mirrored onto
+    // Report.gs's writeMonthlyReportData_, which keeps showing the real
+    // punch times regardless: that sheet is the admin's own audit trail of
+    // what was actually tapped, and must never let a label quietly hide a
+    // real recorded time. Days Worked itself needs no equivalent change --
+    // sumMonthTotals_ already excludes any day in FULL_DAY_OFF_SHIFTS from
+    // that count regardless of a real IN (see its own `entry.timeIn &&
+    // FULL_DAY_OFF_SHIFTS.indexOf(...) === -1` check) -- this is display-only.
+    // overBreak still rides along unchanged (not suppressed here) -- same
+    // "a real break tap happened regardless of what the day was scheduled
+    // as" reasoning this function already applies to the Event-day branch.
+    if (FULL_DAY_OFF_SHIFTS.indexOf(scheduled) !== -1) {
+      days.push({
+        day: d,
+        date: Utilities.formatDate(new Date(year, month - 1, d), tz, 'yyyy-MM-dd'),
+        timeIn: '',
+        timeOut: '',
+        shift: scheduled,
+        note: scheduled,
+        late: false,
+        ot: false,
+        otMinutes: 0,
+        otQuarters: 0,
+        overBreak: overBreak
+      });
+      continue;
+    }
     // Real IN required here, not just "an entry exists" -- a stray OUT-only
     // row (no matching IN) still produces a truthy dayLogs[d] with
     // timeIn: null and shift: '' (Shift is only ever written on the IN
