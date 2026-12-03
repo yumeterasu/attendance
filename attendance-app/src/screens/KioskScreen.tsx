@@ -3340,19 +3340,14 @@ const styles = StyleSheet.create({
   // centered-group look just below); flexShrink still lets a long name wrap
   // to 2 lines instead of overflowing past the button or off the screen.
   scheduleTitleText: { flexShrink: 1, marginBottom: 0 },
-  // A real filled circle with a border (not just a bare glyph floating in
-  // empty space, which is what read as "too thin" above) -- makes this
-  // unmistakably a tappable button at a glance, same visual weight as a
-  // small icon button anywhere else in this app.
+  // No circle/background -- live feedback was specifically "bold the arrow
+  // itself, not a circle around it" (2026-12-03). Just a tap target with
+  // enough padding to stay comfortably tappable without any visible frame.
   scheduleRefreshButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: SCHEDULE_BORDER
+    alignItems: 'center'
   },
   // No fontFamily override here (unlike monthNavArrow's '‹'/'›', which are
   // plain Latin punctuation Baloo2 covers just fine) -- '⟳' is a Miscellaneous
