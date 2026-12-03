@@ -2278,11 +2278,43 @@ function scheduleSortKey_(emp) {
   return [branchIndex, deptIndex];
 }
 
+/**
+ * True for an employee who's still Inactive right now but should already
+ * appear on a Schedule/Salary sheet being built for (year, month) -- someone
+ * pre-created with a future Start date (menuAddNewEmployee_'s optional
+ * FirstWorkingDay prompt) whose first day falls within or before the END of
+ * the month being built. Without this, an admin who runs "Create/Update
+ * Schedule + Salary Sheet" for next month BEFORE the daily
+ * applyScheduledActivations_ sweep flips them Active (which only happens ON
+ * their actual start date, not before) would get a sheet silently missing
+ * that row entirely -- a real gap reported 2026-12-03. Once the sweep does
+ * flip them Active and clear FirstWorkingDay, this returns false and the
+ * plain isTrue_(emp.Active) check below covers them instead -- no double
+ * counting, since both builders' "only add rows not already on the sheet"
+ * logic skips anyone already appended.
+ *
+ * Mirrors applyScheduledActivations_'s own LastWorkingDay guard (Admin.gs)
+ * for the exact same reason: an already-departed employee's old
+ * FirstWorkingDay from their original hire must never resurrect them onto a
+ * sheet built for a month after they left.
+ */
+function isUpcomingHireForMonth_(emp, year, month) {
+  if (isTrue_(emp.Active)) return false;
+  if (emp.LastWorkingDay) return false;
+  var firstDayRaw = emp.FirstWorkingDay;
+  if (!firstDayRaw) return false;
+  var firstDay = new Date(firstDayRaw);
+  if (isNaN(firstDay.getTime())) return false;
+  var firstDayOnly = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate());
+  var monthEnd = new Date(year, month, 0); // day 0 of next month == last day of this month
+  return firstDayOnly.getTime() <= monthEnd.getTime();
+}
+
 function buildScheduleSheet_(year, month) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheetName = 'Schedule ' + year + '-' + (month < 10 ? '0' + month : String(month));
   var daysInMonth = new Date(year, month, 0).getDate();
-  var employees = getAllEmployees_().filter(function (emp) { return isTrue_(emp.Active); });
+  var employees = getAllEmployees_().filter(function (emp) { return isTrue_(emp.Active) || isUpcomingHireForMonth_(emp, year, month); });
 
   // Row order: Branch (BRANCHES order, unrecognized/blank last), then
   // Japanese before Thai within each branch, then Employee ID.
@@ -2441,7 +2473,7 @@ function buildScheduleSheet_(year, month) {
 function buildSalarySheet_(year, month) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheetName = 'Salary ' + year + '-' + (month < 10 ? '0' + month : String(month));
-  var employees = getAllEmployees_().filter(function (emp) { return isTrue_(emp.Active); });
+  var employees = getAllEmployees_().filter(function (emp) { return isTrue_(emp.Active) || isUpcomingHireForMonth_(emp, year, month); });
 
   // Same Branch/Department/EmployeeID ordering as the Schedule sheet
   // (scheduleSortKey_ above) -- one consistent admin experience across
