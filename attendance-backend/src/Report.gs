@@ -88,7 +88,21 @@ function getSortedReportEmployees_(logsByEmployee, onlyEmployeeId) {
  * round2_ alone reads fine for a small amount but gets hard to scan once a
  * month's OT pay runs into the thousands, which is the normal case here,
  * not an edge case.
+ *
+ * Each segment's own internal spaces are non-breaking (U+00A0, via nbsp_
+ * below) -- this line sits in a WRAPPED cell (writeMonthlyReportData_'s
+ * setWrap(true) on this same range), and once "Days Worked" lengthened it
+ * (2026-12-03), a long employee's line started wrapping mid-segment --
+ * e.g. "...Special" on one line and "Allowance 2,250 Baht" on the next,
+ * read as confusing by an admin since it looks like two different figures
+ * (real feedback, screenshot of exactly this). Only the "   |   " separator
+ * between segments keeps ordinary breakable spaces, so a forced wrap can
+ * only ever land between two whole segments, never inside one.
  */
+function nbsp_(s) {
+  return String(s).replace(/ /g, ' ');
+}
+
 function buildEmployeeReportSummaryLine_(emp, dayLogs, scheduledShiftsForEmployee, daysInMonth, allowances, salaryForMonth, scheduledShiftsForMonth, historicalByEmployee, otEligibleThisMonth) {
   var totals = getEffectiveMonthTotals_(emp, dayLogs, scheduledShiftsForEmployee, daysInMonth, salaryForMonth, scheduledShiftsForMonth, historicalByEmployee, otEligibleThisMonth);
   var otUnit = otUnitForDepartment_(emp.Department);
@@ -96,13 +110,18 @@ function buildEmployeeReportSummaryLine_(emp, dayLogs, scheduledShiftsForEmploye
     ? totals.otMinutesTotal + ' min'
     : totals.otQuartersTotal + ' quarter' + (totals.otQuartersTotal === 1 ? '' : 's');
   if (totals.otPay !== '') otText += ' (' + formatMoneyWithCommas_(totals.otPay) + ' Baht)';
-  var unpaidLeaveText = totals.unpaidLeaveDeduction === '' ? '' : '   |   Unpaid Leave Deduction ' + formatMoneyWithCommas_(totals.unpaidLeaveDeduction) + ' Baht';
-  return 'Days Worked ' + totals.daysWorked + ' day' + (totals.daysWorked === 1 ? '' : 's') +
-    '   |   Late ' + totals.lateCount + ' day' + (totals.lateCount === 1 ? '' : 's') +
-    '   |   OT ' + otText +
-    '   |   Over Break ' + totals.overCount + ' day' + (totals.overCount === 1 ? '' : 's') +
-    '   |   Special Allowance ' + formatMoneyWithCommas_(sumRoundedAllowances_(allowances)) + ' Baht' +
-    unpaidLeaveText;
+
+  var segments = [
+    'Days Worked ' + totals.daysWorked + ' day' + (totals.daysWorked === 1 ? '' : 's'),
+    'Late ' + totals.lateCount + ' day' + (totals.lateCount === 1 ? '' : 's'),
+    'OT ' + otText,
+    'Over Break ' + totals.overCount + ' day' + (totals.overCount === 1 ? '' : 's'),
+    'Special Allowance ' + formatMoneyWithCommas_(sumRoundedAllowances_(allowances)) + ' Baht'
+  ];
+  if (totals.unpaidLeaveDeduction !== '') {
+    segments.push('Unpaid Leave Deduction ' + formatMoneyWithCommas_(totals.unpaidLeaveDeduction) + ' Baht');
+  }
+  return segments.map(nbsp_).join('   |   ');
 }
 
 /**
