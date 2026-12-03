@@ -1071,6 +1071,20 @@ function refreshLiveReportSheet_() {
     clearRange.setFontColor(null);
     clearRange.setFontWeight(null);
     clearRange.setBorder(false, false, false, false, false, false);
+    // Wrap strategy was never cleared here -- every call above resets
+    // content/background/font/border, but a cell's wrap strategy is sticky
+    // across refreshes. Harmless for most columns, but the Day column (e.g.
+    // "Wednesday", the longest weekday name) sits right at the column's
+    // natural width: if a cell there was ever left on WRAP (a stray manual
+    // edit, or old data from before this reset existed), that one cell
+    // alone renders taller/wrapped on every future refresh even though
+    // writeMonthlyReportData_ never asks for wrapping on data rows (only the
+    // Name/Department merge does -- see its own setWrap(true) call) and
+    // every other same-column cell displays fine (confirmed live, 2026-12-03:
+    // one single "Wednesday" cell wrapped while every other Wednesday that
+    // month didn't). OVERFLOW matches the un-set default every other data
+    // cell already renders with.
+    clearRange.setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
   }
 
   if (isAllMonths) {
