@@ -76,6 +76,18 @@ function getSortedReportEmployees_(logsByEmployee, onlyEmployeeId) {
  * or a Japanese employee -- see computeUnpaidLeaveDeduction_, Report.gs,
  * for why Japanese is unconditionally '' until its own formula is
  * decided), shown even at 0 Baht otherwise, same as Special Allowance.
+ *
+ * Days Worked leads the line (added 2026-12-03, live feedback -- the PDF
+ * previously had no single figure summarizing attendance itself, only
+ * Late/OT/Over Break/Allowance) -- same totals.daysWorked figure and same
+ * "Days Worked" wording as the Summary tab column and the Kiosk's own My
+ * Schedule stat box, so it can never disagree with either.
+ *
+ * Every Baht figure here (OT pay, Special Allowance, Unpaid Leave
+ * Deduction) is run through formatMoneyWithCommas_ (added same day) --
+ * round2_ alone reads fine for a small amount but gets hard to scan once a
+ * month's OT pay runs into the thousands, which is the normal case here,
+ * not an edge case.
  */
 function buildEmployeeReportSummaryLine_(emp, dayLogs, scheduledShiftsForEmployee, daysInMonth, allowances, salaryForMonth, scheduledShiftsForMonth, historicalByEmployee, otEligibleThisMonth) {
   var totals = getEffectiveMonthTotals_(emp, dayLogs, scheduledShiftsForEmployee, daysInMonth, salaryForMonth, scheduledShiftsForMonth, historicalByEmployee, otEligibleThisMonth);
@@ -83,13 +95,28 @@ function buildEmployeeReportSummaryLine_(emp, dayLogs, scheduledShiftsForEmploye
   var otText = otUnit === 'minutes'
     ? totals.otMinutesTotal + ' min'
     : totals.otQuartersTotal + ' quarter' + (totals.otQuartersTotal === 1 ? '' : 's');
-  if (totals.otPay !== '') otText += ' (' + totals.otPay + ' Baht)';
-  var unpaidLeaveText = totals.unpaidLeaveDeduction === '' ? '' : '   |   Unpaid Leave Deduction ' + totals.unpaidLeaveDeduction + ' Baht';
-  return 'Late ' + totals.lateCount + ' day' + (totals.lateCount === 1 ? '' : 's') +
+  if (totals.otPay !== '') otText += ' (' + formatMoneyWithCommas_(totals.otPay) + ' Baht)';
+  var unpaidLeaveText = totals.unpaidLeaveDeduction === '' ? '' : '   |   Unpaid Leave Deduction ' + formatMoneyWithCommas_(totals.unpaidLeaveDeduction) + ' Baht';
+  return 'Days Worked ' + totals.daysWorked + ' day' + (totals.daysWorked === 1 ? '' : 's') +
+    '   |   Late ' + totals.lateCount + ' day' + (totals.lateCount === 1 ? '' : 's') +
     '   |   OT ' + otText +
     '   |   Over Break ' + totals.overCount + ' day' + (totals.overCount === 1 ? '' : 's') +
-    '   |   Special Allowance ' + sumRoundedAllowances_(allowances) + ' Baht' +
+    '   |   Special Allowance ' + formatMoneyWithCommas_(sumRoundedAllowances_(allowances)) + ' Baht' +
     unpaidLeaveText;
+}
+
+/**
+ * Adds thousand separators to a money figure for display (e.g. 7372.05 ->
+ * "7,372.05") without touching its actual numeric value anywhere it's
+ * stored or summed -- only ever applied right at the point a figure is
+ * concatenated into a human-facing string like buildEmployeeReportSummaryLine_'s
+ * line above. Assumes a non-negative amount (every caller here is a Baht
+ * total that's always >= 0) -- doesn't special-case a leading minus sign.
+ */
+function formatMoneyWithCommas_(n) {
+  var parts = String(n).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return parts.join('.');
 }
 
 /**
