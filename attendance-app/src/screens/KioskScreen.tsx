@@ -856,6 +856,13 @@ export default function KioskScreen({ navigation }: Props) {
   // isChangingScheduleMonth and both fire) -- this ref is the actual
   // re-entrancy guard; the state is just for disabling/animating the UI.
   const isChangingScheduleMonthRef = useRef(false);
+  // Set alongside isChangingScheduleMonth, but only when goToScheduleMonth's
+  // target is the SAME month already on screen (the Refresh button's case,
+  // both current- and past-month) -- distinguishes that from an actual
+  // Prev/Next month change, so the title row below can keep showing the
+  // month name instead of swapping it for a spinner when nothing about
+  // which month is displayed is actually changing.
+  const [isRefreshingScheduleMonth, setIsRefreshingScheduleMonth] = useState(false);
   // Brief inline error for a failed month change -- the calendar already on
   // screen stays put (unlike scheduleIssue, which blocks the whole PIN
   // entry step), so this is its own flag rather than reusing that one.
@@ -914,6 +921,7 @@ export default function KioskScreen({ navigation }: Props) {
     // abandoned fetch eventually resolves on its own.
     isChangingScheduleMonthRef.current = false;
     setIsChangingScheduleMonth(false);
+    setIsRefreshingScheduleMonth(false);
     // Same reasoning, for submitSchedulePin's own guard -- an abandoned PIN
     // lookup left this stuck true would lock the NEXT employee's keypad
     // (onScheduleKeyPress/the Keypad's disabled prop both gate on it) until
@@ -2111,6 +2119,13 @@ export default function KioskScreen({ navigation }: Props) {
       return;
     }
     setIsChangingScheduleMonth(true);
+    // scheduleData here is still whatever was on screen when this call was
+    // made (the month label hasn't changed yet) -- a Refresh-button tap
+    // always targets that same year/month, whereas Prev/Next always targets
+    // a different one, so this comparison is exactly "was this a refresh".
+    if (scheduleData && scheduleData.year === year && scheduleData.month === month) {
+      setIsRefreshingScheduleMonth(true);
+    }
     const res = await kioskMyAttendance(scheduleAuthPin, year, month);
     // Checked BEFORE clearing the ref/state below (not after, unlike the
     // original unconditional clear this replaced) -- a newer goToScheduleMonth
@@ -2121,6 +2136,7 @@ export default function KioskScreen({ navigation }: Props) {
     if (scheduleMonthNavRequestIdRef.current !== requestId) return;
     isChangingScheduleMonthRef.current = false;
     setIsChangingScheduleMonth(false);
+    setIsRefreshingScheduleMonth(false);
 
     if (res.success) {
       // See submitSchedulePin's identical safeResult comment -- same
@@ -2399,7 +2415,10 @@ export default function KioskScreen({ navigation }: Props) {
           >
             <Text style={styles.monthNavArrow}>‹</Text>
           </Pressable>
-          {isChangingScheduleMonth ? (
+          {isChangingScheduleMonth && !isRefreshingScheduleMonth ? (
+            // Only swapped for a spinner on an actual Prev/Next month change --
+            // a Refresh-button tap targets the month already showing, so the
+            // name itself isn't going anywhere and shouldn't flicker out.
             <ActivityIndicator color={SCHEDULE_ACCENT_DARK} style={styles.monthNavLoading} />
           ) : (
             <Text style={styles.subtitleDark}>
