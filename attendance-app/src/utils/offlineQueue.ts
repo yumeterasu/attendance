@@ -37,6 +37,12 @@ export type QueuedCheckin = {
   // amount if this specific entry later gets permanently rejected by the
   // server -- without it there'd be no way to know how much to revert.
   breakSessionMinutes?: number;
+  // The employee's name as looked up at tap time -- display-only, for the
+  // Admin screen's parked list. The main reason an entry parks is
+  // 'not_found' after an admin changed that employee's PIN, at which point
+  // the old PIN alone no longer identifies anyone. Optional: entries queued
+  // by an older app version won't have it.
+  name?: string;
 };
 
 function makeClientId(): string {
@@ -68,29 +74,135 @@ async function readQueue(): Promise<QueuedCheckin[]> {
     return JSON.parse(raw);
   } catch {
     // The stored queue is corrupted -- shouldn't normally happen (e.g. a
-    // partial write from the app being killed mid-save). This used to
-    // silently discard every still-unsynced check-in with zero trace.
-    // Now: stash the raw value under a separate key (best-effort, fire-
-    // and-forget is fine here -- it's a different key, so it can't race
-    // with anything) so it's at least recoverable from the device later.
-    AsyncStorage.setItem(CORRUPTED_BACKUP_KEY_PREFIX + Date.now(), raw).catch(() => {});
-    // Then reset STORAGE_KEY itself to a valid empty array -- AWAITED, not
-    // fire-and-forget, unlike the backup write above. This call and every
-    // caller's own writeQueue() target the exact same key, and every
-    // caller here runs inside withQueueLock (see below), so the only thing
-    // that keeps two writes to STORAGE_KEY from racing is doing them one
-    // at a time within that single locked call, in order. Firing this one
-    // off without waiting for it would let it land AFTER a caller's own
-    // writeQueue() (e.g. enqueueCheckin's) and silently erase whatever
-    // was just legitimately saved -- still swallowed on failure (best-
-    // effort), so a repair that can't complete never turns readQueue()
-    // into something that fails the caller outright; it just means the
-    // same corruption gets detected and retried next time instead.
+    // partial write from the app being killed mid-save). Stash the raw
+    // value under a separate key so it's recoverable from the device later,
+    // THEN reset STORAGE_KEY to a valid empty array.
+    //
+    // The backup is AWAITED and must succeed before the reset runs (fixed
+    // 2026-12-04 -- code review): it used to be fire-and-forget with its
+    // error swallowed while the reset itself was awaited, so a failed
+    // backup still wiped the queue. The likeliest cause of the original
+    // partial write -- device storage nearly full -- is exactly what makes
+    // that backup write fail too, so this wasn't a far-fetched combination:
+    // every unsynced check-in would vanish with no copy anywhere. Now a
+    // failed backup throws instead (after one retry, same as writeQueue),
+    // which every caller already treats as "don't know the real state,
+    // don't touch storage": enqueueCheckin reports "could not save" rather
+    // than overwriting, flushQueue stops the pass, and the raw corrupted
+    // value stays in place for the next attempt to back up properly.
+    const backupKey = CORRUPTED_BACKUP_KEY_PREFIX + Date.now();
+    try {
+      await AsyncStorage.setItem(backupKey, raw);
+    } catch {
+      await AsyncStorage.setItem(backupKey, raw); // let this one throw for real if it fails again
+    }
+    // Reset STORAGE_KEY itself -- also AWAITED: this and every caller's own
+    // writeQueue() target the same key inside one withQueueLock call, so
+    // firing it off without waiting could let it land AFTER e.g.
+    // enqueueCheckin's write and erase what was just legitimately saved.
+    // Still swallowed on failure -- the backup above already succeeded, so
+    // a reset that can't complete just means the same corruption is
+    // detected (and backed up again, harmlessly) next time.
     await AsyncStorage.setItem(STORAGE_KEY, '[]').catch(() => {});
     console.warn('[offlineQueue] stored queue was corrupted; backed up and reset to empty');
     return [];
   }
 }
+
+// Entries the server permanently refused for a reason that is NOT about the
+// tap itself (see PARK_ERRORS below) -- kept on the device instead of being
+// deleted, so an admin can see them on the Admin screen and enter them by
+// hand ("เพิ่มเวลาเข้า-ออกงานย้อนหลัง"). Never auto-cleared.
+const PARKED_KEY = 'kiosk_offline_queue_v1_parked';
+
+export type ParkedCheckin = QueuedCheckin & { error: string; message: string; parkedAt: string };
+
+// Same corruption handling as readQueue: a value that won't parse is backed
+// up (awaited, must succeed) and then reset, so one bad write can't wedge
+// parking forever. Throws if the read or the backup fails -- flushQueue then
+// leaves that one entry in the main queue (skipping only its PIN), never
+// parks onto a fake-empty list that would overwrite what's already parked.
+async function readParked(): Promise<ParkedCheckin[]> {
+  let raw: string | null;
+  try {
+    raw = await AsyncStorage.getItem(PARKED_KEY);
+  } catch {
+    raw = await AsyncStorage.getItem(PARKED_KEY); // one retry, same as readQueue
+  }
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    await AsyncStorage.setItem(PARKED_KEY + '_corrupted_backup_' + Date.now(), raw);
+    await AsyncStorage.setItem(PARKED_KEY, '[]').catch(() => {});
+    return [];
+  }
+}
+
+// null (not []) when the list can't be read, so the Admin screen can warn
+// instead of showing "nothing parked" -- an unreadable list silently looking
+// empty is exactly how a parked tap would get missed.
+export async function getParkedCheckins(): Promise<ParkedCheckin[] | null> {
+  return withQueueLock(readParked).catch(() => null);
+}
+
+// Caller must already hold withQueueLock. Covers the one window where an
+// entry is in BOTH lists (parked fine, then the main-queue write failed): if
+// a later pass then syncs it -- or the server says it's already recorded --
+// it must not stay listed as "add by hand", or an admin would enter it a
+// second time. Best-effort: the tap itself is already safely recorded at
+// this point, so a failure here only leaves a stale listing behind.
+async function clearFromParked(clientId: string): Promise<void> {
+  try {
+    const parked = await readParked();
+    if (parked.some((p) => p.clientId === clientId)) {
+      await AsyncStorage.setItem(PARKED_KEY, JSON.stringify(parked.filter((p) => p.clientId !== clientId)));
+    }
+  } catch {}
+}
+
+// Admin-only, after entering a parked tap by hand -- removes exactly that
+// entry. Under withQueueLock since flushQueue appends to this same key
+// inside the lock; an unlocked write here could erase an entry parked in
+// between. Throws on failure so the Admin screen can say it didn't work
+// rather than the entry silently reappearing.
+export async function removeParkedCheckin(clientId: string): Promise<void> {
+  await withQueueLock(async () => {
+    const parked = await readParked();
+    await AsyncStorage.setItem(PARKED_KEY, JSON.stringify(parked.filter((p) => p.clientId !== clientId)));
+  });
+}
+
+// How flushQueue treats each non-success response, split three ways
+// (2026-12-04, code review -- previously ANYTHING other than
+// network_error/timeout was deleted outright, including errors that say
+// nothing about the tap: a rotated API key ('unauthorized'), a garbled
+// request ('unknown_action'), or a server-side outage that happened to
+// return an error JSON. One key rotation while taps were queued would have
+// silently deleted all of them -- a direct violation of the zero-data-loss
+// rule.)
+//
+// DROP: the server checked THIS tap against the employee's real state --
+// 'duplicate' (already recorded) or a break-state conflict. Dropping the
+// break-state codes is unchanged, pre-existing behavior, kept on purpose:
+// parking them was tried (2026-12-04) and review showed the server checks
+// break state BEFORE its duplicate guard, so an already-recorded BREAK_END
+// re-sent (double tap, or a live request that landed but timed out
+// client-side) comes back 'not_on_break', not 'duplicate' -- parking it
+// would tell the admin to add a break row that already exists. The genuine
+// gap (a break whose matching IN/BREAK_START/OUT is still queued on ANOTHER
+// branch's tablet) is real but needs its own cross-device design.
+const DROP_ERRORS = new Set(['duplicate', 'already_on_break', 'not_on_break', 'not_clocked_in', 'already_clocked_out']);
+// PARK: permanent too (retrying won't help) but the tap may well be real --
+// 'inactive' for a last-day OUT that only synced after the admin
+// deactivated the employee, 'not_found' after the admin changed that
+// employee's PIN. Kept on the device for an admin to enter by hand.
+const PARK_ERRORS = new Set(['not_found', 'inactive', 'bad_request']);
+// Everything else (network_error, timeout, unauthorized, unknown_action, and
+// any code not listed above) is treated as RETRY: left in the queue,
+// that PIN skipped for the rest of this pass, retried next pass. An unknown
+// code defaults here on purpose -- a stuck entry is visible (Admin screen's
+// stuck-queue banner), a deleted one is not.
 
 async function writeQueueOnce(queue: QueuedCheckin[]): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
@@ -134,21 +246,33 @@ export async function enqueueCheckin(
   ot: boolean,
   branch: string | null,
   shift: string | null,
-  breakDurationMinutes?: number,
-  breakSessionMinutes?: number,
-  specialShiftSpansNextDay?: boolean
+  breakDurationMinutes: number | undefined,
+  breakSessionMinutes: number | undefined,
+  specialShiftSpansNextDay: boolean | undefined,
+  // The moment the employee tapped Confirm, captured by the caller BEFORE
+  // any network attempt -- not "now". On the dropped-mid-request fallback
+  // this function only runs after kioskCheckin's 3s timeout (plus
+  // getDeviceBranch etc.), so stamping it here used to record an on-time
+  // 08:59:58 tap as ~09:00:01 and could flag it Late (fixed 2026-12-04).
+  // Safe against double-recording: if that live request did land, the
+  // server's duplicate guard (isWithinDuplicateGuard_, Attendance.gs)
+  // compares |delta| in both directions, so this slightly-earlier stamp is
+  // still caught as 'duplicate'.
+  tappedAt: string,
+  name: string
 ): Promise<{ success: true; clientId: string } | { success: false }> {
   const entry: QueuedCheckin = {
     clientId: makeClientId(),
     pin,
     type,
     ot,
-    timestamp: new Date().toISOString(),
+    timestamp: tappedAt,
     branch,
     shift,
     breakDurationMinutes,
     breakSessionMinutes,
-    specialShiftSpansNextDay
+    specialShiftSpansNextDay,
+    name
   };
   try {
     await withQueueLock(async () => {
@@ -162,11 +286,13 @@ export async function enqueueCheckin(
   }
 }
 
-// Best-effort: a transient read failure here just means the "N pending"
-// badge doesn't show for a moment -- unlike enqueueCheckin/flushQueue,
-// nothing is written, so there's no data-loss risk in falling back to 0.
+// -1 (not 0) when the queue can't be read, so the Admin screen can warn.
+// Since readQueue no longer resets a corrupted queue whose backup fails
+// (storage full), a read failure can now persist -- every offline tap shows
+// "could not save" until storage is freed -- and returning 0 here would
+// hide the cause from the one screen an admin would check.
 export async function getQueueLength(): Promise<number> {
-  return withQueueLock(async () => (await readQueue()).length).catch(() => 0);
+  return withQueueLock(async () => (await readQueue()).length).catch(() => -1);
 }
 
 /**
@@ -269,27 +395,50 @@ export async function flushQueue(): Promise<{ synced: number; remaining: number 
         if (idx === -1) return; // already gone somehow -- nothing to do
 
         if (!res.success) {
-          // Still offline (or a server issue) -- leave this ONE pin's
-          // remaining entries queued and skip them for the rest of this
-          // pass (see doc comment above), instead of stopping everyone.
-          if (res.error === 'network_error' || res.error === 'timeout') { failedPins.add(next.pin); return; }
-          queue.splice(idx, 1); // permanent rejection (e.g. employee deactivated since) -- will never succeed, drop it instead of blocking everyone behind it
+          const park = PARK_ERRORS.has(res.error);
+          // Not a verdict on this tap (offline, timeout, auth/config
+          // problem, unknown error) -- leave this ONE pin's remaining
+          // entries queued and skip them for the rest of this pass (see doc
+          // comment above), instead of stopping everyone. See DROP_ERRORS/
+          // PARK_ERRORS for why anything unrecognized lands here.
+          if (!park && !DROP_ERRORS.has(res.error)) { failedPins.add(next.pin); return; }
+          if (park) {
+            // Written BEFORE the entry leaves the main queue -- a tap is
+            // always in at least one of the two lists, never neither. If
+            // parking fails, the entry stays queued and only THIS pin is
+            // skipped for the pass (not a whole-pass stop, which would leave
+            // the same entry first in line every 30s and stall every other
+            // employee's sync too). The clientId check covers the one
+            // leftover window: parked fine but the writeQueue below failed,
+            // so the next pass re-sends it and lands here again.
+            try {
+              const parked = await readParked();
+              if (!parked.some((p) => p.clientId === next.clientId)) {
+                parked.push({ ...next, error: res.error, message: res.message, parkedAt: new Date().toISOString() });
+                await AsyncStorage.setItem(PARKED_KEY, JSON.stringify(parked));
+              }
+            } catch {
+              failedPins.add(next.pin);
+              return;
+            }
+          }
+          queue.splice(idx, 1);
           await writeQueue(queue);
+          if (res.error === 'duplicate') await clearFromParked(next.clientId);
+          // Logged for EVERY entry that leaves the queue without syncing,
+          // every type (before 2026-12-04 only break entries were, so a
+          // dropped IN/OUT left no trace at all) -- an admin reviewing the
+          // Connection Log (AdminScreen.tsx) needs the full trail to
+          // reconstruct what happened for a specific employee. Not awaited,
+          // same fire-and-forget convention as every other best-effort
+          // write in this file.
+          logAttempt({
+            timestamp: Date.now(),
+            action: park ? 'kioskSyncOffline_parked' : 'kioskSyncOffline_dropped',
+            result: 'rejected',
+            message: `${next.type} for pin ${next.pin} at ${next.timestamp} ${park ? 'kept on device for admin' : 'dropped'}: ${res.error}`
+          });
           if (next.type === 'BREAK_START' || next.type === 'BREAK_END') {
-            // Logged for EVERY permanent drop of a break entry, not just the
-            // rejection reasons below that don't have specific marker
-            // reconciliation -- an admin reviewing the Connection Log (see
-            // AdminScreen.tsx, already reads this same attemptLog storage)
-            // needs the full trail to reconstruct what happened for a
-            // specific employee, not just the cases this code doesn't know
-            // how to self-correct. Not awaited, same fire-and-forget
-            // convention as every other best-effort write in this file.
-            logAttempt({
-              timestamp: Date.now(),
-              action: 'kioskSyncOffline_breakDropped',
-              result: 'rejected',
-              message: `${next.type} for pin ${next.pin} permanently dropped: ${res.error}`
-            });
             // A dropped Break entry must not leave the on-device marker (see
             // breakState.ts) stuck on whatever queueOffline optimistically
             // guessed when it was first enqueued -- correct it from the
@@ -362,6 +511,7 @@ export async function flushQueue(): Promise<{ synced: number; remaining: number 
         queue.splice(idx, 1);
         synced++;
         await writeQueue(queue);
+        await clearFromParked(next.clientId);
         if (next.type === 'BREAK_END' && res.success && res.totalMinutesUsedToday != null) {
           // Ground truth is now known -- overwrite the on-device running
           // estimate (see breakMinutesCache.ts) instead of leaving it as

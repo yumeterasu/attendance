@@ -1521,8 +1521,13 @@ export default function KioskScreen({ navigation }: Props) {
     ot: boolean,
     branch: string | null,
     shift: string | null,
-    breakDurationMinutes?: number,
-    specialShiftSpansNextDay?: boolean
+    breakDurationMinutes: number | undefined,
+    specialShiftSpansNextDay: boolean | undefined,
+    // When the employee tapped Confirm (see onConfirm) -- used for the queued
+    // record AND every local marker/estimate/feedback below, so all of them
+    // agree with the time that eventually lands on the server instead of
+    // drifting by however long the failed live attempt took first.
+    tappedAt: string
   ) => {
     const name = lookupName ?? '';
     const currentPin = pin; // captured before resetCheckin below clears it -- setLocalOnBreak needs the real PIN
@@ -1536,7 +1541,7 @@ export default function KioskScreen({ navigation }: Props) {
     if (type === 'BREAK_END') {
       const startedAt = await getLocalBreakStartedAt(currentPin);
       if (startedAt) {
-        const rawMinutes = Math.round((Date.now() - new Date(startedAt).getTime()) / 60000);
+        const rawMinutes = Math.round((new Date(tappedAt).getTime() - new Date(startedAt).getTime()) / 60000);
         // BREAK_WALK_DISCOUNT_MINUTES applied here, once, before this value
         // flows anywhere else (enqueueCheckin's stored entry, the undo-on-
         // rejection path in offlineQueue.ts, and addEstimatedOfflineBreakMinutes
@@ -1546,7 +1551,7 @@ export default function KioskScreen({ navigation }: Props) {
         breakSessionMinutes = Math.max(0, rawMinutes - BREAK_WALK_DISCOUNT_MINUTES);
       }
     }
-    const result = await enqueueCheckin(pin, type, ot, branch, shift, breakDurationMinutes, breakSessionMinutes, specialShiftSpansNextDay);
+    const result = await enqueueCheckin(pin, type, ot, branch, shift, breakDurationMinutes, breakSessionMinutes, specialShiftSpansNextDay, tappedAt, name);
     if (!result.success) {
       // Could not actually persist this locally (e.g. device storage full
       // or corrupted) -- must never show the "saved offline" success below
@@ -1583,15 +1588,13 @@ export default function KioskScreen({ navigation }: Props) {
       // can estimate this session's own duration (see breakMinutesCache.ts).
       // Not awaited -- it already swallows its own errors internally and
       // has no correctness reason to delay the tap-to-feedback path.
-      const nowIso = new Date().toISOString();
-      setLocalOnBreak(currentPin, nowIso);
+      setLocalOnBreak(currentPin, tappedAt);
       playBreakStartSound();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showFeedback({ kind: 'break', type, name, timestamp: nowIso, durationMinutes: breakDurationMinutes, queued: true });
+      showFeedback({ kind: 'break', type, name, timestamp: tappedAt, durationMinutes: breakDurationMinutes, queued: true });
       return;
     }
     if (type === 'BREAK_END') {
-      const nowIso = new Date().toISOString();
       setLocalOnBreak(currentPin, null);
       // breakSessionMinutes (computed above, before enqueueCheckin) is
       // undefined when there was no reliable local start time -- no
@@ -1607,7 +1610,7 @@ export default function KioskScreen({ navigation }: Props) {
       }
       playBreakEndSound();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showFeedback({ kind: 'break', type, name, timestamp: nowIso, estimatedRemainingMinutes, estimatedOverMinutes, queued: true });
+      showFeedback({ kind: 'break', type, name, timestamp: tappedAt, estimatedRemainingMinutes, estimatedOverMinutes, queued: true });
       return;
     }
     if (type === 'OUT') {
@@ -1631,11 +1634,15 @@ export default function KioskScreen({ navigation }: Props) {
       playCheckoutSound();
     }
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showFeedback({ kind: 'success', type, name, timestamp: new Date().toISOString(), queued: true });
+    showFeedback({ kind: 'success', type, name, timestamp: tappedAt, queued: true });
   };
 
   const onConfirm = async () => {
     if (!selection) return;
+    // The real tap time, taken before any await/network call below -- see
+    // queueOffline/enqueueCheckin's tappedAt. Only used if this tap ends up
+    // queued; a live success records the server's own time as before.
+    const tappedAt = new Date().toISOString();
 
     if (selection === 'BREAK_START' || selection === 'BREAK_END') {
       if (selection === 'BREAK_START' && !selectedBreakDuration) return;
@@ -1646,7 +1653,7 @@ export default function KioskScreen({ navigation }: Props) {
       const breakDuration = breakType === 'BREAK_START' ? selectedBreakDuration ?? undefined : undefined;
       try {
         if (!isConnected || forcedOffline) {
-          await queueOffline(breakType, false, null, null, breakDuration);
+          await queueOffline(breakType, false, null, null, breakDuration, undefined, tappedAt);
           return;
         }
 
@@ -1695,7 +1702,7 @@ export default function KioskScreen({ navigation }: Props) {
             overMinutes: res.totalMinutesUsedToday != null ? minutesOverBudget_(res.totalMinutesUsedToday) : undefined
           });
         } else if (res.error === 'timeout' || res.error === 'network_error') {
-          await queueOffline(breakType, false, null, null, breakDuration);
+          await queueOffline(breakType, false, null, null, breakDuration, undefined, tappedAt);
         } else {
           // Includes not_clocked_in/already_clocked_out/already_on_break/not_on_break
           // -- the server's actual enforcement of "only after IN, before OUT"
@@ -1777,7 +1784,7 @@ export default function KioskScreen({ navigation }: Props) {
         // queue itself was extended instead (specialShiftSpansNextDay, see
         // QueuedCheckin/kioskSyncOffline) so Special Shift now queues and
         // syncs correctly from either branch, same as any other shift.
-        await queueOffline(type, ot, branch, shift, undefined, specialShiftSpansNextDay);
+        await queueOffline(type, ot, branch, shift, undefined, specialShiftSpansNextDay, tappedAt);
         return;
       }
 
@@ -1824,7 +1831,7 @@ export default function KioskScreen({ navigation }: Props) {
         // fallback is the one that actually caused the real 2026-10-06
         // incident, since it had no Special-Shift handling at all before
         // this fix.
-        await queueOffline(type, ot, branch, shift, undefined, specialShiftSpansNextDay);
+        await queueOffline(type, ot, branch, shift, undefined, specialShiftSpansNextDay, tappedAt);
       } else {
         resetCheckin();
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

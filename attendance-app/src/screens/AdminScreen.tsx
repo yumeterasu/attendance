@@ -6,7 +6,7 @@ import { RootStackParamList } from '../navigation/types';
 import { adminResetCode } from '../api/client';
 import { useSession } from '../context/SessionContext';
 import { AttemptEntry, clearAttemptLog, getAttemptLog } from '../utils/attemptLog';
-import { getQueueLength, getOldestQueuedAt } from '../utils/offlineQueue';
+import { getQueueLength, getOldestQueuedAt, getParkedCheckins, removeParkedCheckin, ParkedCheckin } from '../utils/offlineQueue';
 import { DeviceBranch, DEVICE_BRANCH_LABELS, getDeviceBranch, setDeviceBranch } from '../utils/deviceBranch';
 
 // Derived from DEVICE_BRANCH_LABELS (the single source of truth for what
@@ -51,6 +51,7 @@ export default function AdminScreen({ navigation }: Props) {
   const [attemptLog, setAttemptLog] = useState<AttemptEntry[] | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState<number | null>(null);
   const [oldestQueuedAt, setOldestQueuedAt] = useState<number | null>(null);
+  const [parkedCheckins, setParkedCheckins] = useState<ParkedCheckin[] | null>([]);
   const [deviceBranch, setDeviceBranchState] = useState<DeviceBranch | null>(null);
   const [branchLoaded, setBranchLoaded] = useState(false);
   const [isSavingBranch, setIsSavingBranch] = useState(false);
@@ -84,6 +85,7 @@ export default function AdminScreen({ navigation }: Props) {
     const refresh = () => {
       getQueueLength().then(setPendingSyncCount);
       getOldestQueuedAt().then(setOldestQueuedAt);
+      getParkedCheckins().then(setParkedCheckins);
     };
     refresh();
     const interval = setInterval(refresh, 30000);
@@ -254,6 +256,64 @@ export default function AdminScreen({ navigation }: Props) {
           </Text>
         </View>
       )}
+      {(pendingSyncCount === -1 || parkedCheckins === null) && (
+        // See getQueueLength/getParkedCheckins -- a storage read failure,
+        // usually a full device. Shown rather than treated as "0 pending"
+        // so offline taps failing to save have a visible cause here.
+        <View style={[styles.pendingSyncBadge, styles.stuckQueueBadge]}>
+          <Text style={[styles.pendingSyncText, styles.stuckQueueText]}>
+            Can't read this tablet's offline records (storage problem -- device may be full). Offline check-ins may not
+            save until storage is freed. Online check-ins still work.
+          </Text>
+        </View>
+      )}
+      {parkedCheckins !== null && parkedCheckins.length > 0 && (
+        // Taps the server permanently refused for a reason that isn't about
+        // the tap itself (PIN changed, employee deactivated before it
+        // synced, malformed request) -- see offlineQueue.ts's PARK_ERRORS.
+        // They will never sync on their own, so the only way they reach
+        // AttendanceLog is an admin entering them by hand; kept listed here
+        // permanently (never auto-cleared) so none can be silently missed.
+        <View style={[styles.pendingSyncBadge, styles.stuckQueueBadge]}>
+          <Text style={[styles.pendingSyncText, styles.stuckQueueText]}>
+            {parkedCheckins.length} record{parkedCheckins.length === 1 ? '' : 's'} could not be synced. Check each one
+            and add it by hand if it really happened -- IN/OUT via the Sheet menu "เพิ่มเวลาเข้า-ออกงานย้อนหลัง", Break
+            by adding a row to the AttendanceLog tab. Then tap "Mark as entered".
+          </Text>
+          {parkedCheckins.map((p) => (
+            <View key={p.clientId} style={styles.parkedRow}>
+              <Text style={[styles.pendingSyncText, styles.stuckQueueText, styles.parkedRowText]}>
+                • {p.name ? `${p.name} (PIN ${p.pin})` : `PIN ${p.pin}`} · {p.type}
+                {p.ot ? ' OT' : ''} · {new Date(p.timestamp).toLocaleString()} · {p.error}
+              </Text>
+              <Pressable
+                style={styles.parkedDismissButton}
+                onPress={() =>
+                  // Confirmed first -- removal is permanent, and a mis-tap
+                  // here is the one way a parked tap could still be lost.
+                  Alert.alert('Mark as entered?', 'Only do this after the record has been added to the Sheet by hand.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Mark as entered',
+                      style: 'destructive',
+                      onPress: async () => {
+                        try {
+                          await removeParkedCheckin(p.clientId);
+                        } catch {
+                          Alert.alert('Could not update', 'Please try again.');
+                        }
+                        getParkedCheckins().then(setParkedCheckins);
+                      }
+                    }
+                  ])
+                }
+              >
+                <Text style={styles.parkedDismissText}>Mark as entered</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
       <Text style={styles.kioskHint}>
         Every kiosk PIN attempt made on this device, including ones that never reached the server -- useful for
         pinpointing exactly when and why a check-in got stuck.
@@ -338,6 +398,10 @@ const styles = StyleSheet.create({
   // a bit," so it should read as more alarming than the badge above it.
   stuckQueueBadge: { backgroundColor: '#fdecea' },
   stuckQueueText: { color: '#c0392b' },
+  parkedRow: { marginTop: 10, alignItems: 'center', gap: 6 },
+  parkedRowText: { textAlign: 'left' },
+  parkedDismissButton: { borderWidth: 1, borderColor: '#c0392b', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 10 },
+  parkedDismissText: { color: '#c0392b', fontSize: 12, fontWeight: '600' },
   codeCard: {
     backgroundColor: '#e8f5e9',
     borderRadius: 12,
