@@ -2410,17 +2410,17 @@ export default function KioskScreen({ navigation }: Props) {
             disabled={isLoadingSchedule || isChangingScheduleMonth}
             onPress={refreshScheduleMonth}
           >
-            {/* Fixed-size slot so swapping the glyph for the spinner never
-                resizes the pill -- a width change here would nudge the
-                centered name beside it sideways on every tap. */}
-            <View style={styles.scheduleRefreshIconSlot}>
+            {/* Fixed-size slot (same height as the label's lineHeight, and the
+                pill's own minWidth) so swapping the label for the spinner
+                never resizes the pill -- a width/height change here would
+                nudge the centered name beside it sideways on every tap. */}
+            <View style={styles.scheduleRefreshLabelSlot}>
               {isLoadingSchedule || isChangingScheduleMonth ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
+                <Text style={styles.scheduleRefreshLabel}>Refresh</Text>
               )}
             </View>
-            <Text style={styles.scheduleRefreshLabel}>Refresh</Text>
           </Pressable>
         </View>
         <View style={styles.monthNavRow}>
@@ -2458,17 +2458,11 @@ export default function KioskScreen({ navigation }: Props) {
                 ? `Showing data from ${new Date(scheduleStaleAt).toLocaleTimeString()} — could not reach the server just now.`
                 : 'Showing saved data — could not reach the server just now.'}
             </Text>
-            <Pressable
-              style={styles.staleBannerButton}
-              disabled={isLoadingSchedule}
-              onPress={() => submitSchedulePin(scheduleAuthPin)}
-            >
-              {isLoadingSchedule ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Text style={styles.staleBannerButtonText}>Refresh / รีเฟรช</Text>
-              )}
-            </Pressable>
+            {/* No button of its own anymore -- the persistent Refresh pill
+                beside the employee's name does the same thing (current
+                month: the same submitSchedulePin call this banner's button
+                used to make), and showing two Refresh buttons at once in
+                this state was a known wart. */}
           </View>
         )}
 
@@ -3383,25 +3377,19 @@ const styles = StyleSheet.create({
   // a ~20pt icon slot) to stay inside the 25pt title's own line height, so
   // the row -- and with it aboveGridHeight/the calendar cells -- doesn't grow.
   scheduleRefreshButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
     backgroundColor: SCHEDULE_ACCENT_DARK,
     borderRadius: 999,
     paddingVertical: 6,
-    paddingLeft: 12,
-    paddingRight: 16
+    paddingHorizontal: 18
   },
   scheduleRefreshButtonBusy: { opacity: 0.75 },
-  scheduleRefreshIconSlot: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  // 2026-12-04 follow-up: the ⟳ glyph was dropped in favor of the old stale
+  // banner's plain text capsule (label shortened to just "Refresh" to save
+  // width next to a long name). The glyph's no-fontFamily workaround (Baloo2
+  // has no Miscellaneous Symbols coverage) went with it -- the label is plain
+  // Latin text, which Baloo2 covers fine.
+  scheduleRefreshLabelSlot: { minWidth: 62, height: 20, alignItems: 'center', justifyContent: 'center' },
   scheduleRefreshLabel: { color: '#FFFFFF', fontSize: 15, fontFamily: FONT_DISPLAY_BOLD, lineHeight: 20 },
-  // No fontFamily override here (unlike monthNavArrow's '‹'/'›', which are
-  // plain Latin punctuation Baloo2 covers just fine) -- '⟳' is a Miscellaneous
-  // Symbols character a display webfont like Baloo2 is unlikely to include,
-  // which would silently render as a tofu/empty box. Leaving fontFamily
-  // unset falls back to the system font (Roboto on Android), which has
-  // reliable Unicode symbol coverage.
-  scheduleRefreshGlyph: { fontSize: 18, lineHeight: 20, fontWeight: 'bold', color: '#FFFFFF' },
   staleBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3422,8 +3410,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center'
   },
   staleBannerText: { flex: 1, color: '#8A5A1E', fontSize: 12, fontFamily: FONT_BODY_MEDIUM },
-  staleBannerButton: { backgroundColor: SCHEDULE_ACCENT_DARK, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 16, minWidth: 64, alignItems: 'center' },
-  staleBannerButtonText: { color: '#fff', fontSize: 12, fontFamily: FONT_DISPLAY_BOLD },
   subtitleDanger: { color: '#A9645D', fontSize: 14.5, fontFamily: FONT_BODY_MEDIUM, marginBottom: 8, textAlign: 'center' },
   badge: {
     width: 64,
