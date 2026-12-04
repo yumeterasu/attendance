@@ -4,7 +4,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Attendance',
   slug: 'attendance-app',
-  version: '1.38.0', // bump this with each meaningful feature build so Install page / device settings show something readable, not just a git hash
+  version: '1.38.1', // bump this with each meaningful feature build so Install page / device settings show something readable, not just a git hash
   orientation: 'portrait',
   userInterfaceStyle: 'light',
   icon: './assets/icon.png',
@@ -26,8 +26,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: '#E4F1FC'
     }
   },
-  plugins: ['expo-font', 'expo-audio', './plugins/withPortraitLock'],
+  plugins: ['expo-font', 'expo-audio', './plugins/withPortraitLock', './plugins/withAsyncStorageSize'],
   extra: {
+    // Single source for AsyncStorage's size cap -- read at build time by
+    // plugins/withAsyncStorageSize.js and at runtime by AdminScreen's
+    // storage line, so the two can't drift apart.
+    asyncStorageSizeMB: 50,
     eas: {
       projectId: '5c2b7471-09bb-4b56-b4d7-4db4f1f4a441'
     }

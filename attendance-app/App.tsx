@@ -19,6 +19,7 @@ import {
 } from '@expo-google-fonts/nunito';
 import { SessionProvider } from './src/context/SessionContext';
 import RootNavigator from './src/navigation/RootNavigator';
+import { purgeRetiredScheduleCaches } from './src/utils/scheduleCache';
 
 export default function App() {
   // Baloo 2 (rounded, friendly -- headings/buttons/labels) + Nunito (body
@@ -54,6 +55,9 @@ export default function App() {
         // support it, just leave orientation as whatever app.config.ts set.
       }
     })();
+    // Frees space inside AsyncStorage's shared size cap -- the one the
+    // offline check-in queue must fit in -- see purgeRetiredScheduleCaches.
+    purgeRetiredScheduleCaches();
   }, []);
 
   // Fonts are bundled (not downloaded), so this resolves almost instantly --

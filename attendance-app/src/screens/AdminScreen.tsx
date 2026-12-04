@@ -8,6 +8,7 @@ import { useSession } from '../context/SessionContext';
 import { AttemptEntry, clearAttemptLog, getAttemptLog } from '../utils/attemptLog';
 import { getQueueLength, getOldestQueuedAt, getParkedCheckins, removeParkedCheckin, ParkedCheckin } from '../utils/offlineQueue';
 import { DeviceBranch, DEVICE_BRANCH_LABELS, getDeviceBranch, setDeviceBranch } from '../utils/deviceBranch';
+import { getAppStorageBytes } from '../utils/scheduleCache';
 
 // Derived from DEVICE_BRANCH_LABELS (the single source of truth for what
 // branches exist) rather than its own separate list, so a future branch
@@ -25,6 +26,13 @@ const APP_VERSION = Constants.expoConfig?.version ?? 'unknown';
 // expected to stay online essentially all the time, so a queue entry still
 // waiting this long is worth an admin's attention, not a normal offline blip.
 const STUCK_QUEUE_WARNING_MS = 15 * 60 * 1000;
+
+// Same value plugins/withAsyncStorageSize.js builds the cap from. The usage
+// figure is an estimate that reads LOW against the real database file (see
+// getAppStorageBytes), so the line turns red at 40% of the cap -- leaving
+// room for that error before the offline queue could actually fail to save.
+const APP_STORAGE_LIMIT_MB: number = Constants.expoConfig?.extra?.asyncStorageSizeMB ?? 50;
+const APP_STORAGE_WARN_FRACTION = 0.4;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Admin'>;
 
@@ -52,6 +60,9 @@ export default function AdminScreen({ navigation }: Props) {
   const [pendingSyncCount, setPendingSyncCount] = useState<number | null>(null);
   const [oldestQueuedAt, setOldestQueuedAt] = useState<number | null>(null);
   const [parkedCheckins, setParkedCheckins] = useState<ParkedCheckin[] | null>([]);
+  // undefined = still measuring; null = measurement failed (shown as a
+  // warning, see getAppStorageBytes); number = estimated bytes.
+  const [appStorageBytes, setAppStorageBytes] = useState<number | null | undefined>(undefined);
   const [deviceBranch, setDeviceBranchState] = useState<DeviceBranch | null>(null);
   const [branchLoaded, setBranchLoaded] = useState(false);
   const [isSavingBranch, setIsSavingBranch] = useState(false);
@@ -67,6 +78,12 @@ export default function AdminScreen({ navigation }: Props) {
   // there. isSavingBranch (state) drives the buttons' disabled look but
   // only takes effect on the next render; this ref is checked immediately.
   const isSavingBranchRef = useRef(false);
+
+  // Once on open, not polled -- it reads every stored value (several MB
+  // possible), too heavy to repeat every 30s for a number that moves slowly.
+  useEffect(() => {
+    getAppStorageBytes().then(setAppStorageBytes);
+  }, []);
 
   useEffect(() => {
     getDeviceBranch().then((branch) => {
@@ -348,6 +365,21 @@ export default function AdminScreen({ navigation }: Props) {
         </View>
       )}
 
+      {appStorageBytes === null && (
+        <Text style={[styles.versionText, styles.stuckQueueText]}>
+          App storage: couldn't measure (storage may be very large -- offline check-ins could fail to save)
+        </Text>
+      )}
+      {typeof appStorageBytes === 'number' && (
+        <Text
+          style={[
+            styles.versionText,
+            appStorageBytes / (1024 * 1024) > APP_STORAGE_LIMIT_MB * APP_STORAGE_WARN_FRACTION && styles.stuckQueueText
+          ]}
+        >
+          App storage used: ~{(appStorageBytes / (1024 * 1024)).toFixed(1)} MB of {APP_STORAGE_LIMIT_MB} MB
+        </Text>
+      )}
       <Text style={styles.versionText}>Attendance v{APP_VERSION}</Text>
     </ScrollView>
   );

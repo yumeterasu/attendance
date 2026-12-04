@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { kioskScheduleSyncAll } from '../api/client';
-import { cacheCurrentScheduleSnapshots } from '../utils/scheduleCache';
+import { cacheCurrentScheduleSnapshots, purgeRetiredScheduleCaches } from '../utils/scheduleCache';
 
 const SYNC_HOUR = 11; // local time -- everyone's current-month My Schedule gets pre-synced once each day at/after this hour
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // no urgency here (unlike useOfflineSync's queue) -- just needs to notice "it's past 11:00" sometime after it actually is
@@ -106,6 +106,11 @@ export function useScheduleSync(isConnected: boolean) {
       // poll tick, instead of leaving some employees permanently stuck on a
       // stale cache for the day.
       if (wrote) await AsyncStorage.setItem(LAST_SYNCED_DATE_KEY, today);
+      // Also prune here, not only at app start (App.tsx) -- a pinned Kiosk
+      // tablet can run for weeks without the app restarting, and this is
+      // the one thing already guaranteed to run about once a day. Not
+      // awaited: best-effort, swallows its own errors.
+      purgeRetiredScheduleCaches();
     } catch {
       // Leave the marker unset -- same retry-next-tick reasoning as above.
     } finally {

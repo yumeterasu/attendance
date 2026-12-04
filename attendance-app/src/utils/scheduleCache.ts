@@ -62,6 +62,89 @@ const KEY_PREFIX = 'kiosk_schedule_cache_v5';
 // scenario can't actually happen for *this* trio on *this* rollout.
 export type CachedMonth = { name: string; year: number; month: number; days: ScheduleDay[] } & KioskMonthFields;
 
+// Schedule caches are the only thing in this app that grows without bound,
+// and they share AsyncStorage's single size cap (plugins/
+// withAsyncStorageSize.js) with the offline check-in queue -- so they get
+// pruned on every app start:
+//  - every OTHER generation than the live KEY_PREFIX/CURRENT_KEY_PREFIX
+//    version (each bump above started clean under a new key but never
+//    deleted the old one, so up to four dead copies of the whole roster's
+//    caches sat on disk). Derived from the live prefix, not a hand-kept
+//    list, so a future bump retires the old one automatically.
+//  - live-generation past months older than CACHE_KEEP_MONTHS -- one new
+//    key per employee per month, never removed otherwise.
+// Matched only by the exact kiosk_schedule_(cache|current)_v<N>_ shape, so
+// no other key (the offline queue above all) can ever be caught by this.
+// The backend's bulk sync window (MY_ATTENDANCE_BULK_MONTHS = 12) already
+// includes the current month, so synced past months are at most 11 months
+// old -- 13 leaves 2 months' margin, so a synced month is never pruned and
+// immediately re-fetched. Older months opened by hand on My Schedule do get
+// pruned; they just re-fetch live next time (no offline copy past 13 months).
+const CACHE_KEEP_MONTHS = 13;
+const SCHEDULE_KEY_RE = /^kiosk_schedule_(cache|current)_v(\d+)_/;
+
+function isPrunableScheduleKey(key: string, now: Date): boolean {
+  const m = key.match(SCHEDULE_KEY_RE);
+  if (!m) return false;
+  // Read per kind, inside the function (not a module-level const):
+  // CURRENT_KEY_PREFIX is declared further down this file, and the two
+  // prefixes are versioned separately in principle.
+  const livePrefix = m[1] === 'cache' ? KEY_PREFIX : CURRENT_KEY_PREFIX;
+  if (`v${m[2]}` !== livePrefix.slice(livePrefix.lastIndexOf('_') + 1)) return true;
+  if (m[1] !== 'cache') return false; // current-month snapshot: one per PIN, overwritten daily
+  const ym = key.match(/_(\d{4})_(\d{1,2})$/);
+  if (!ym) return false;
+  const ageMonths = (now.getFullYear() - Number(ym[1])) * 12 + (now.getMonth() + 1 - Number(ym[2]));
+  return ageMonths > CACHE_KEEP_MONTHS;
+}
+
+/** Prunes retired and expired schedule caches. Best-effort and idempotent -- safe to run on every app start. */
+export async function purgeRetiredScheduleCaches(): Promise<void> {
+  try {
+    const now = new Date();
+    const keys = await AsyncStorage.getAllKeys();
+    const prunable = keys.filter((k) => isPrunableScheduleKey(k, now));
+    if (prunable.length > 0) await AsyncStorage.multiRemove(prunable);
+  } catch {
+    // ignore -- next app start tries again
+  }
+}
+
+// UTF-8 byte length (how SQLite stores the text) -- Thai characters are 1
+// JS code unit but 3 bytes on disk, so .length alone undercounts Thai names.
+function utf8Bytes(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : 3; // a surrogate pair counts 3+3 vs the true 4 -- a harmless overcount
+  }
+  return n;
+}
+
+// ESTIMATE of this app's AsyncStorage database size, for the Admin screen's
+// storage line: UTF-8 bytes of every value, plus every key twice (row +
+// primary-key index). Still excludes SQLite page overhead, so it reads
+// somewhat low -- the Admin screen warns at a deliberately low fraction of
+// the cap. Read in small batches so this never holds AsyncStorage's serial
+// executor (which the offline queue also waits on) for one long multi-MB
+// read. null if ANY part can't be read -- e.g. a single oversized value
+// (Android's ~2 MB cursor-row limit) makes multiGet throw -- and the Admin
+// screen shows that as a visible warning, never as a hidden line, since an
+// unmeasurable store is most likely an unusually LARGE one.
+export async function getAppStorageBytes(): Promise<number | null> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    let total = 0;
+    for (let i = 0; i < keys.length; i += 50) {
+      const pairs = await AsyncStorage.multiGet(keys.slice(i, i + 50));
+      for (const [k, v] of pairs) total += 2 * utf8Bytes(k) + (v ? utf8Bytes(v) : 0);
+    }
+    return total;
+  } catch {
+    return null;
+  }
+}
+
 function keyFor(pin: string, year: number, month: number): string {
   return `${KEY_PREFIX}_${pin}_${year}_${month}`;
 }
