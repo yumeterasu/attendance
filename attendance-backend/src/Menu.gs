@@ -518,7 +518,7 @@ function menuUndoDeactivation_(ui, title, employee) {
  * here was REMOVED 2026-11-11 -- each month's pair of builder calls could
  * individually hit "Service Spreadsheets timed out" (a real, not-uncommon
  * Google-side hiccup, not a bug in either builder -- retryTransientSheetsError_
- * already retries each call 3x, but a sustained hiccup can still exhaust
+ * already retries each call, but a sustained hiccup can still exhaust
  * that), and chaining 12 months of these calls back-to-back in ONE
  * execution only multiplied the chances of hitting it somewhere in the
  * middle AND made the failure harder to see (buried in a 12-month batch
@@ -554,14 +554,21 @@ function menuCreateScheduleAndSalarySheets_() {
 
   // Caught here, not left to surface as Apps Script's own raw exception
   // dialog, so a sustained "Service Spreadsheets timed out" (rare, but
-  // retryTransientSheetsError_'s 3 attempts can still all lose to it) tells
+  // retryTransientSheetsError_'s attempts can still all lose to it) tells
   // the admin plainly what happened and what to do, instead of a bare
   // Google-internal error message with no next step. Both builders are
   // safe to re-run from scratch -- see their own doc comments -- so the
   // fix is always just "run this same menu item again for this month".
+  //
+  // 5 attempts here (2+4+8+16s = up to 30s of waiting per builder), not the
+  // default 3 -- raised 2026-12-04 because admins were still regularly
+  // having to click this twice to get Success. Worst case both builders
+  // exhaust all retries, ~1 minute of sleep total, still far inside Apps
+  // Script's 6-minute ceiling; a re-run from scratch is always safe, so
+  // retrying in place is strictly better than making the admin do it.
   try {
-    var scheduleSheetName = retryTransientSheetsError_(function () { return buildScheduleSheet_(year, month); });
-    var salarySheetName = retryTransientSheetsError_(function () { return buildSalarySheet_(year, month); });
+    var scheduleSheetName = retryTransientSheetsError_(function () { return buildScheduleSheet_(year, month); }, 5);
+    var salarySheetName = retryTransientSheetsError_(function () { return buildSalarySheet_(year, month); }, 5);
   } catch (e) {
     // Short and actionable, not Apps Script's own raw exception dialog --
     // both builders are safe to re-run from scratch (see their own doc

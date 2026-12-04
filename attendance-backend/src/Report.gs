@@ -612,6 +612,15 @@ function buildEmployeeReportPdfBlob_(employee, year, month, precomputedLogsByEmp
  * not a general-purpose "retry anything" wrapper, since most errors here (a
  * real data problem, a bad argument) would just fail identically three
  * times slower.
+ *
+ * Backoff doubles each time (2s, 4s, 8s, 16s...) rather than growing
+ * linearly -- switched 2026-12-04 alongside raising
+ * menuCreateScheduleAndSalarySheets_'s own attempts to 5, since admins were
+ * still regularly needing a second manual click there: a sustained Google
+ * hiccup tends to outlast a couple of seconds, so later attempts need to
+ * wait progressively longer to actually ride it out. For the default 3
+ * attempts this is still exactly 2s then 4s, so every other caller's timing
+ * is unchanged.
  */
 function retryTransientSheetsError_(fn, maxAttempts) {
   maxAttempts = maxAttempts || 3;
@@ -622,7 +631,7 @@ function retryTransientSheetsError_(fn, maxAttempts) {
       var message = String((e && e.message) || e);
       var isTransient = /timed out|Service Spreadsheets/i.test(message);
       if (!isTransient || attempt === maxAttempts) throw e;
-      Utilities.sleep(2000 * attempt); // 2s, then 4s before the next attempt
+      Utilities.sleep(2000 * Math.pow(2, attempt - 1));
     }
   }
 }
