@@ -7,31 +7,36 @@
  * time the spreadsheet is opened, no manual trigger setup required.
  */
 function onOpen() {
+  // Labels switched back to Thai 2026-12-04 (admin request). Display-only --
+  // each item binds by function name, so nothing else depends on this text,
+  // EXCEPT the alerts/emails that tell the admin which item to run (e.g.
+  // HealthCheck.gs, Attendance.gs's recompute hints, each command's dialog
+  // title): those quote these exact Thai labels, so rename them together.
   SpreadsheetApp.getUi()
-    .createMenu('Attendance Admin')
-    .addItem('Health Check', 'menuHealthCheck_')
-    .addItem('Fill Missed Punches (One at a Time)', 'guardedMenuFillMissedPunches_')
-    .addItem('Fix Mis-tapped IN After 16:00 (→ OUT)', 'guardedMenuFixLateInAsOut_')
-    .addItem('Add New Employee', 'guardedMenuAddNewEmployee_')
-    .addItem('Deactivate Employee (Resignation)', 'guardedMenuDeactivateEmployee_')
-    .addItem('Add Backdated Check-in/Check-out', 'guardedMenuAddBackdatedAttendance_')
-    .addItem('Cancel Wrong OT for One Day', 'guardedMenuCancelOtForOneDay_')
-    .addItem('Convert OUT to OUT OT for One Day', 'guardedMenuConvertOutToOutOtForOneDay_')
-    .addItem('Bulk Mark Attendance for a Day', 'guardedMenuBulkMarkAttendance_')
-    .addItem('Allowancer', 'guardedMenuAddSpecialAllowance_')
-    .addItem('Add Historical Summary Month', 'guardedMenuAddHistoricalSummaryRows_')
-    .addItem('Create / Update Schedule + Salary Sheet', 'guardedMenuCreateScheduleAndSalarySheets_')
+    .createMenu('แอดมินระบบเช็คชื่อ')
+    .addItem('ตรวจสอบความผิดปกติของระบบ', 'menuHealthCheck_')
+    .addItem('เติมเวลาที่ลืมตอก (ทีละคน)', 'guardedMenuFillMissedPunches_')
+    .addItem('แก้ไข IN ที่กดผิดหลัง 16:00 (→ OUT)', 'guardedMenuFixLateInAsOut_')
+    .addItem('เพิ่มพนักงานใหม่', 'guardedMenuAddNewEmployee_')
+    .addItem('ปิดสถานะพนักงาน (ลาออก)', 'guardedMenuDeactivateEmployee_')
+    .addItem('เพิ่มเวลาเข้า-ออกงานย้อนหลัง', 'guardedMenuAddBackdatedAttendance_')
+    .addItem('ยกเลิก OT ที่กดผิด (รายวัน)', 'guardedMenuCancelOtForOneDay_')
+    .addItem('เปลี่ยน OUT เป็น OUT OT (รายวัน)', 'guardedMenuConvertOutToOutOtForOneDay_')
+    .addItem('บันทึกเข้า-ออกงานทีเดียวทั้งวัน', 'guardedMenuBulkMarkAttendance_')
+    .addItem('เพิ่มเงินพิเศษ (Special Allowance)', 'guardedMenuAddSpecialAllowance_')
+    .addItem('เพิ่มสรุปย้อนหลังรายเดือน', 'guardedMenuAddHistoricalSummaryRows_')
+    .addItem('สร้าง/อัปเดตตารางกะ + ชีตเงินเดือน', 'guardedMenuCreateScheduleAndSalarySheets_')
     // Starred -- easy to overlook among the other menu items, but editing or
     // rebuilding a month's Schedule sheet does NOT auto-recompute Late/OT
     // (see menuRecomputeLateOtOneMonth_'s own doc comment); this is the one
     // step an admin has to remember to re-run by hand afterward. Cosmetic
     // only, no behavior change -- admin request, 2026-11-06.
-    .addItem('⭐ Recompute Late/OT for One Month', 'guardedMenuRecomputeLateOtOneMonth_')
-    .addItem('Print Employee Report (Choose Person/Month/Year)', 'guardedMenuPrintEmployeeReport_')
-    .addItem('Print Employee Report - All Employees', 'guardedMenuPrintAllEmployeeReports_')
+    .addItem('⭐ คำนวณ Late/OT ใหม่ (เลือกเดือน)', 'guardedMenuRecomputeLateOtOneMonth_')
+    .addItem('พิมพ์รายงานพนักงาน (เลือกคน/เดือน/ปี)', 'guardedMenuPrintEmployeeReport_')
+    .addItem('พิมพ์รายงานพนักงานทุกคน', 'guardedMenuPrintAllEmployeeReports_')
     .addSeparator()
-    .addItem('Issue New Setup Code', 'guardedMenuIssueSetupCode_')
-    .addItem('Set Kiosk Exit PIN', 'guardedMenuSetKioskExitPin_')
+    .addItem('ออกรหัสตั้งค่าแอดมินใหม่', 'guardedMenuIssueSetupCode_')
+    .addItem('ตั้งรหัส PIN ออกจากโหมด Kiosk', 'guardedMenuSetKioskExitPin_')
     .addToUi();
 }
 
@@ -140,11 +145,11 @@ function menuFixLateInAsOut_() {
   });
 
   var confirm = ui.alert(
-    'Fix Mis-tapped IN After 16:00',
+    'แก้ไข IN ที่กดผิดหลัง 16:00 (→ OUT)',
     'Found ' + flagged.length + ' IN tap(s) at/after ' + LATE_IN_HOUR_THRESHOLD + ':00 -- no shift starts this late, so these look like OUT mistakes:\n\n' +
     lines.join('\n') +
     '\n\nConvert them all to OUT? Japanese OT is computed automatically as usual; ' +
-    'Thai/other OT defaults to none (add it separately via "Add Backdated Check-in/Check-out..." if it applies).',
+    'Thai/other OT defaults to none (add it separately via "เพิ่มเวลาเข้า-ออกงานย้อนหลัง" if it applies).',
     ui.ButtonSet.YES_NO
   );
   if (confirm !== ui.Button.YES) return;
@@ -265,7 +270,7 @@ function menuFixLateInAsOut_() {
  */
 function menuAddNewEmployee_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Add New Employee';
+  var title = 'เพิ่มพนักงานใหม่';
 
   var nameResp = ui.prompt(title, 'Employee name:', ui.ButtonSet.OK_CANCEL);
   if (nameResp.getSelectedButton() !== ui.Button.OK) return;
@@ -382,7 +387,7 @@ function menuAddNewEmployee_() {
   ui.alert(
     'Done',
     name + ' added.\n\nEmployeeID: ' + newId + '\nKiosk PIN: ' + newPin + '\n\n' +
-    'Give them the Kiosk PIN to check in/out. Add them to this month\'s Schedule and Salary sheets via "Create / Update Schedule + Salary Sheet..." to set their shifts.',
+    'Give them the Kiosk PIN to check in/out. Add them to this month\'s Schedule and Salary sheets via "สร้าง/อัปเดตตารางกะ + ชีตเงินเดือน" to set their shifts.',
     ui.ButtonSet.OK
   );
 }
@@ -403,7 +408,7 @@ function menuAddNewEmployee_() {
  */
 function menuDeactivateEmployee_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Deactivate Employee';
+  var title = 'ปิดสถานะพนักงาน (ลาออก)';
 
   var employeeResp = ui.prompt(title, 'Employee name or ID:', ui.ButtonSet.OK_CANCEL);
   if (employeeResp.getSelectedButton() !== ui.Button.OK) return;
@@ -531,7 +536,7 @@ function menuUndoDeactivation_(ui, title, employee) {
  */
 function menuCreateScheduleAndSalarySheets_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Create / Update Schedule + Salary Sheet';
+  var title = 'สร้าง/อัปเดตตารางกะ + ชีตเงินเดือน';
   var now = new Date();
 
   var yearResp = ui.prompt(title, 'Year (e.g. ' + now.getFullYear() + '):', ui.ButtonSet.OK_CANCEL);
@@ -586,7 +591,7 @@ function menuCreateScheduleAndSalarySheets_() {
  */
 function menuRecomputeLateOtOneMonth_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Recompute Late/OT for One Month';
+  var title = 'คำนวณ Late/OT ใหม่ (เลือกเดือน)';
   var now = new Date();
 
   var yearResp = ui.prompt(title, 'Year (e.g. ' + now.getFullYear() + '):', ui.ButtonSet.OK_CANCEL);
@@ -693,7 +698,7 @@ function menuRecomputeLateOtOneMonth_() {
  */
 function menuPrintEmployeeReport_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Print Employee Report';
+  var title = 'พิมพ์รายงานพนักงาน';
 
   var employeeResp = ui.prompt(title, 'Employee name or ID:', ui.ButtonSet.OK_CANCEL);
   if (employeeResp.getSelectedButton() !== ui.Button.OK) return;
@@ -758,7 +763,7 @@ function menuPrintEmployeeReport_() {
  */
 function menuPrintAllEmployeeReports_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Print Employee Report - All Employees';
+  var title = 'พิมพ์รายงานพนักงานทุกคน';
 
   var now = new Date();
   var yearResp = ui.prompt(title, 'Year (e.g. ' + now.getFullYear() + '):', ui.ButtonSet.OK_CANCEL);
@@ -878,7 +883,7 @@ function getOrCreateDriveFolder_(name) {
  */
 function menuAddBackdatedAttendance_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Add Backdated Check-in/Check-out';
+  var title = 'เพิ่มเวลาเข้า-ออกงานย้อนหลัง';
 
   var employeeResp = ui.prompt(title, 'Employee name or ID:', ui.ButtonSet.OK_CANCEL);
   if (employeeResp.getSelectedButton() !== ui.Button.OK) return;
@@ -1040,7 +1045,7 @@ function parseStrictDdMmYyyy_(text) {
  */
 function menuCancelOtForOneDay_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Cancel Wrong OT for One Day';
+  var title = 'ยกเลิก OT ที่กดผิด (รายวัน)';
 
   var employeeResp = ui.prompt(title, 'Employee name or ID:', ui.ButtonSet.OK_CANCEL);
   if (employeeResp.getSelectedButton() !== ui.Button.OK) return;
@@ -1141,7 +1146,7 @@ function menuCancelOtForOneDay_() {
  */
 function menuConvertOutToOutOtForOneDay_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Convert OUT to OUT OT for One Day';
+  var title = 'เปลี่ยน OUT เป็น OUT OT (รายวัน)';
 
   var employeeResp = ui.prompt(title, 'Employee name or ID:', ui.ButtonSet.OK_CANCEL);
   if (employeeResp.getSelectedButton() !== ui.Button.OK) return;
@@ -1365,7 +1370,7 @@ function promptForAllowanceYearMonth_(ui, title) {
  */
 function menuAddSpecialAllowance_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Allowancer'; // matches the "Allowancer" menu label (onOpen above) -- every dialog in this flow shares this one title string
+  var title = 'เพิ่มเงินพิเศษ (Special Allowance)'; // matches the menu label (onOpen above) -- every dialog in this flow shares this one title string
 
   var namesResp = ui.prompt(title, 'Employee names or IDs, comma-separated (e.g. SHUNYA, EMP025, AYAMI):', ui.ButtonSet.OK_CANCEL);
   if (namesResp.getSelectedButton() !== ui.Button.OK) return;
@@ -1524,7 +1529,7 @@ function menuAddSpecialAllowance_() {
  */
 function menuAddHistoricalSummaryRows_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Add Historical Summary Month'; // matches the menu label (onOpen above) -- every dialog in this flow shares this one title string
+  var title = 'เพิ่มสรุปย้อนหลังรายเดือน'; // matches the menu label (onOpen above) -- every dialog in this flow shares this one title string
 
   var yearMonth = promptForAllowanceYearMonth_(ui, title);
   if (!yearMonth) return;
@@ -1547,7 +1552,7 @@ function menuAddHistoricalSummaryRows_() {
   // owns that figure for any month, backfilled or not. Worth repeating
   // here every time, not just in a code comment nobody but a developer
   // will ever read.
-  summary += '\n\nOpen the "Historical Summary" sheet and type in each employee\'s numbers by hand -- nothing is calculated automatically for this sheet. Days Worked/Late/Over/OT (min)/OT (Quarter)/OT Pay (Baht)/Leave columns all show up on the Dashboard/Summary/Print Report for a month with no real data -- OT Pay (Baht) is the figure that actually counts for pay, OT (min)/OT (Quarter) are shown alongside it for reference. "Special Allowance (Baht)" is the one column that never shows up anywhere live -- for a real backdated allowance, use the Allowancer menu item instead.';
+  summary += '\n\nOpen the "Historical Summary" sheet and type in each employee\'s numbers by hand -- nothing is calculated automatically for this sheet. Days Worked/Late/Over/OT (min)/OT (Quarter)/OT Pay (Baht)/Leave columns all show up on the Dashboard/Summary/Print Report for a month with no real data -- OT Pay (Baht) is the figure that actually counts for pay, OT (min)/OT (Quarter) are shown alongside it for reference. "Special Allowance (Baht)" is the one column that never shows up anywhere live -- for a real backdated allowance, use the "เพิ่มเงินพิเศษ (Special Allowance)" menu item instead.';
   ui.alert(title, summary, ui.ButtonSet.OK);
 }
 
@@ -1578,7 +1583,7 @@ function menuAddHistoricalSummaryRows_() {
  */
 function menuFillMissedPunches_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Fill Missed Punches';
+  var title = 'เติมเวลาที่ลืมตอก (ทีละคน)';
   var now = new Date();
   var year = now.getFullYear();
   var month = now.getMonth() + 1;
@@ -1780,7 +1785,7 @@ function menuFillMissedPunches_() {
  */
 function menuBulkMarkAttendance_() {
   var ui = SpreadsheetApp.getUi();
-  var title = 'Bulk Mark Attendance for a Day';
+  var title = 'บันทึกเข้า-ออกงานทีเดียวทั้งวัน';
 
   var dateResp = ui.prompt(title, 'Date (DD/MM/YYYY), e.g. 24/07/2026:', ui.ButtonSet.OK_CANCEL);
   if (dateResp.getSelectedButton() !== ui.Button.OK) return;
@@ -1892,7 +1897,7 @@ function menuBulkMarkAttendance_() {
 
 function menuIssueSetupCode_() {
   var ui = SpreadsheetApp.getUi();
-  var resp = ui.prompt('Issue New Setup Code', 'Admin username (Employee ID), e.g. EMP001:', ui.ButtonSet.OK_CANCEL);
+  var resp = ui.prompt('ออกรหัสตั้งค่าแอดมินใหม่', 'Admin username (Employee ID), e.g. EMP001:', ui.ButtonSet.OK_CANCEL);
   if (resp.getSelectedButton() !== ui.Button.OK) return;
   var employeeId = resp.getResponseText().trim();
 
@@ -1915,7 +1920,7 @@ function menuIssueSetupCode_() {
 
 function menuSetKioskExitPin_() {
   var ui = SpreadsheetApp.getUi();
-  var resp = ui.prompt('Set Kiosk Exit PIN', 'New 4-digit PIN:', ui.ButtonSet.OK_CANCEL);
+  var resp = ui.prompt('ตั้งรหัส PIN ออกจากโหมด Kiosk', 'New 4-digit PIN:', ui.ButtonSet.OK_CANCEL);
   if (resp.getSelectedButton() !== ui.Button.OK) return;
   var pin = resp.getResponseText().trim();
 

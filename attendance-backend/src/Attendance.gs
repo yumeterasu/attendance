@@ -2588,7 +2588,7 @@ function recomputeLateAndOtForMonth_(year, month, sheetNameForLog, protectExisti
       var oldAmount = reg.department === 'Japanese' ? reg.originalOtMinutes + ' min' : reg.originalOtQuarters + ' quarter(s)';
       Logger.log(
         'SKIPPED (would have lost OT): ' + reg.name + ', day ' + reg.day + ' -- had ' + oldAmount +
-        ' OT recorded, new schedule computes 0. Left untouched. Re-run "Recompute Late/OT for One Month" from the menu to force this through.'
+        ' OT recorded, new schedule computes 0. Left untouched. Re-run "⭐ คำนวณ Late/OT ใหม่ (เลือกเดือน)" from the แอดมินระบบเช็คชื่อ menu to force this through.'
       );
       preview.sliceValues[reg.rowIndex][preview.cols.otMinCol] = reg.originalOtMinutes;
       preview.sliceValues[reg.rowIndex][preview.cols.otCol] = reg.originalOtFlag;
@@ -2699,7 +2699,7 @@ function runRecomputeCurrentMonthAutomatic_() {
   var body =
     sections.join('\n\n') +
     (preview.otRegressions.length > 0
-      ? '\n\nOpen the sheet and run Attendance Admin > Recompute Late/OT for One Month for ' + sheetName + ' if you want to force the OT regression(s) above through after reviewing them.'
+      ? '\n\nOpen the sheet and run แอดมินระบบเช็คชื่อ > ⭐ คำนวณ Late/OT ใหม่ (เลือกเดือน) for ' + sheetName + ' if you want to force the OT regression(s) above through after reviewing them.'
       : '');
   MailApp.sendEmail(HEALTH_CHECK_EMAIL, subject, body);
 }

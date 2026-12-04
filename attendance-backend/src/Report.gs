@@ -876,7 +876,7 @@ function runAllEmployeesReportBatch_(props, job) {
       // reprint by hand via "Print Employee Report" (one person).
       var noteBlob = Utilities.newBlob(
         'Could not generate this employee\'s report after retrying: ' + String((e && e.message) || e) +
-          '\n\nReprint this one person individually via "Print Employee Report" in the Attendance Admin menu.',
+          '\n\nReprint this one person individually via "พิมพ์รายงานพนักงาน (เลือกคน/เดือน/ปี)" in the แอดมินระบบเช็คชื่อ menu.',
         'text/plain',
         Utilities.formatString('%03d', index) + ' - FAILED - ' + emp.Name + '.txt'
       );

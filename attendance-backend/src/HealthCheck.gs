@@ -20,12 +20,12 @@ function menuHealthCheck_() {
   var findings = runHealthCheck_(true);
 
   if (findings.length === 0) {
-    ui.alert('Health Check', 'No issues found. Everything checks out.', ui.ButtonSet.OK);
+    ui.alert('ตรวจสอบความผิดปกติของระบบ', 'No issues found. Everything checks out.', ui.ButtonSet.OK);
     return;
   }
 
   var lines = findings.map(function (f, i) { return (i + 1) + '. [' + f.sheetName + '] ' + f.message; });
-  ui.alert('Health Check -- ' + findings.length + ' issue(s) found', lines.join('\n\n'), ui.ButtonSet.OK);
+  ui.alert('ตรวจสอบความผิดปกติของระบบ -- ' + findings.length + ' issue(s) found', lines.join('\n\n'), ui.ButtonSet.OK);
 
   jumpToFirstFinding_(findings);
 }
@@ -121,15 +121,15 @@ function preflightHeaderCheck_() {
 
   if (unfixable) {
     ui.alert(
-      'Health Check -- command cancelled',
-      lines.join('\n\n') + '\n\nThis can\'t be auto-fixed. Run Attendance Admin > Health Check for details, fix it, then try this command again.',
+      'ตรวจสอบความผิดปกติของระบบ -- command cancelled',
+      lines.join('\n\n') + '\n\nThis can\'t be auto-fixed. Run แอดมินระบบเช็คชื่อ > ตรวจสอบความผิดปกติของระบบ for details, fix it, then try this command again.',
       ui.ButtonSet.OK
     );
     return false;
   }
 
   var response = ui.alert(
-    'Health Check found a problem',
+    'ตรวจสอบความผิดปกติของระบบ -- found a problem',
     lines.join('\n\n') + '\n\nClick OK to fix this now and continue, or Cancel to stop without changing anything.',
     ui.ButtonSet.OK_CANCEL
   );
@@ -162,8 +162,8 @@ function runHealthCheckAndEmail_() {
   if (findings.length === 0) return;
 
   var lines = findings.map(function (f, i) { return (i + 1) + '. [' + f.sheetName + '] ' + f.message; });
-  var subject = 'Attendance Health Check -- ' + findings.length + ' issue(s) found';
-  var body = lines.join('\n\n') + '\n\nOpen the sheet and run Attendance Admin > Health Check to jump straight to each one.';
+  var subject = 'ตรวจสอบความผิดปกติของระบบเช็คชื่อ -- ' + findings.length + ' issue(s) found';
+  var body = lines.join('\n\n') + '\n\nOpen the sheet and run แอดมินระบบเช็คชื่อ > ตรวจสอบความผิดปกติของระบบ to jump straight to each one.';
   MailApp.sendEmail(HEALTH_CHECK_EMAIL, subject, body);
 }
 
@@ -434,7 +434,7 @@ function checkAndFixCriticalSheets_(findings, dryRun, confirmBlocked) {
         if (confirmBlocked && !dryRun) {
           var confirmUi = SpreadsheetApp.getUi();
           var confirmResponse = confirmUi.alert(
-            'Health Check -- confirm header fix',
+            'ตรวจสอบความผิดปกติของระบบ -- confirm header fix',
             sheetName + ' column ' + (i + 1) + ' is labeled "' + row[i] + '" but should be "' + canonical[i] + '" (' + blockReason + ').\n\n' +
               'Fix the header label to "' + canonical[i] + '"? This only changes the header text in row 1 -- it never moves, edits, or deletes any data below it.\n\n' +
               'Click No if you\'re not sure this column really is "' + canonical[i] + '" data.',
@@ -939,7 +939,7 @@ function checkCurrentSchedule_(findings, activeEmployees) {
       findings.push({
         sheetName: sheetName,
         a1: null,
-        message: emp.Name + ' is Active but missing from ' + sheetName + ' -- run "Create / Update Schedule + Salary Sheet..." to add them.'
+        message: emp.Name + ' is Active but missing from ' + sheetName + ' -- run "สร้าง/อัปเดตตารางกะ + ชีตเงินเดือน" to add them.'
       });
     }
   });
