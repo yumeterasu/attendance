@@ -2396,15 +2396,24 @@ export default function KioskScreen({ navigation }: Props) {
         <View style={styles.scheduleTitleRow}>
           <Text style={[styles.title, styles.titleDark, styles.scheduleTitleText]}>{scheduleData.name}</Text>
           <Pressable
-            style={styles.scheduleRefreshButton}
+            style={[
+              styles.scheduleRefreshButton,
+              (isLoadingSchedule || isChangingScheduleMonth) && styles.scheduleRefreshButtonBusy
+            ]}
             disabled={isLoadingSchedule || isChangingScheduleMonth}
             onPress={refreshScheduleMonth}
           >
-            {isLoadingSchedule || isChangingScheduleMonth ? (
-              <ActivityIndicator color={SCHEDULE_ACCENT_DARK} size="small" />
-            ) : (
-              <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
-            )}
+            {/* Fixed-size slot so swapping the glyph for the spinner never
+                resizes the pill -- a width change here would nudge the
+                centered name beside it sideways on every tap. */}
+            <View style={styles.scheduleRefreshIconSlot}>
+              {isLoadingSchedule || isChangingScheduleMonth ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.scheduleRefreshGlyph}>⟳</Text>
+              )}
+            </View>
+            <Text style={styles.scheduleRefreshLabel}>Refresh</Text>
           </Pressable>
         </View>
         <View style={styles.monthNavRow}>
@@ -3359,24 +3368,33 @@ const styles = StyleSheet.create({
   // centered-group look just below); flexShrink still lets a long name wrap
   // to 2 lines instead of overflowing past the button or off the screen.
   scheduleTitleText: { flexShrink: 1, marginBottom: 0 },
-  // No circle/background -- live feedback was specifically "bold the arrow
-  // itself, not a circle around it" (2026-12-03). Just a tap target with
-  // enough padding to stay comfortably tappable without any visible frame.
+  // Solid violet pill with a "Refresh" label -- picked by the admin
+  // 2026-12-04 from 5 mockups, after the bare glyph alone (v1.37.2/3) still
+  // read as too easy to miss. Deliberately a capsule around glyph+label, not
+  // a circle around the glyph alone -- that earlier circle version was
+  // explicitly rejected (2026-12-03). Kept short enough (paddingVertical 6 +
+  // a ~20pt icon slot) to stay inside the 25pt title's own line height, so
+  // the row -- and with it aboveGridHeight/the calendar cells -- doesn't grow.
   scheduleRefreshButton: {
-    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: SCHEDULE_ACCENT_DARK,
+    borderRadius: 999,
     paddingVertical: 6,
-    justifyContent: 'center',
-    alignItems: 'center'
+    paddingLeft: 12,
+    paddingRight: 16
   },
+  scheduleRefreshButtonBusy: { opacity: 0.75 },
+  scheduleRefreshIconSlot: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  scheduleRefreshLabel: { color: '#FFFFFF', fontSize: 15, fontFamily: FONT_DISPLAY_BOLD, lineHeight: 20 },
   // No fontFamily override here (unlike monthNavArrow's '‹'/'›', which are
   // plain Latin punctuation Baloo2 covers just fine) -- '⟳' is a Miscellaneous
   // Symbols character a display webfont like Baloo2 is unlikely to include,
   // which would silently render as a tofu/empty box. Leaving fontFamily
   // unset falls back to the system font (Roboto on Android), which has
-  // reliable Unicode symbol coverage. fontWeight:'bold' + a larger size (up
-  // from the original 20) is the other half of the "too thin" fix -- Roboto
-  // bolds a plain Unicode arrow glyph just fine, same as it would any letter.
-  scheduleRefreshGlyph: { fontSize: 26, fontWeight: 'bold', color: SCHEDULE_ACCENT_DARK },
+  // reliable Unicode symbol coverage.
+  scheduleRefreshGlyph: { fontSize: 18, lineHeight: 20, fontWeight: 'bold', color: '#FFFFFF' },
   staleBanner: {
     flexDirection: 'row',
     alignItems: 'center',
