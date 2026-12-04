@@ -766,6 +766,13 @@
   #summaryTable tbody tr:last-child td:last-child { border-bottom-right-radius: 16px; }
 
   td.name { font-weight: 700; }
+  /* Full legal name (Employees sheet FirstName/Surname, see
+     employeeFullName_ in Report.gs) as a quiet second line under the
+     nickname, never replacing it -- the nickname is still what everyone
+     scans for, and an employee with no full name typed in yet simply has
+     no second line rather than an empty-looking gap. Shared by the Monthly
+     name cell and the Daily name chip. */
+  .full-name { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
 
   /* A real <button> (click opens the shared #annualLeavePopover below,
      see renderRows) rather than a hover-only title -- a touch-screen
@@ -2377,7 +2384,7 @@
       if (annualLeaveOverBudget) tr.className = 'annual-leave-row-warn';
 
       tr.innerHTML =
-        '<td class="name">' + escapeHtml(emp.name) + annualLeaveWarnHtml + '</td>' +
+        '<td class="name">' + escapeHtml(emp.name) + annualLeaveWarnHtml + fullNameHtml(emp) + '</td>' +
         '<td class="dept">' + escapeHtml(branchLabel(emp.branch)) + '</td>' +
         '<td class="dept">' + escapeHtml(emp.department || '') + '</td>' +
         '<td class="num">' + emp.daysWorked + '</td>' +
@@ -2815,6 +2822,13 @@
     return div.innerHTML;
   }
 
+  // '' (no line at all) when the backend sent no fullName -- both for an
+  // employee nobody has typed a FirstName/Surname for yet, and for a
+  // response from a backend deployment that predates the field entirely.
+  function fullNameHtml(emp) {
+    return emp.fullName ? '<span class="full-name">' + escapeHtml(emp.fullName) + '</span>' : '';
+  }
+
   function setRefreshing(isRefreshing) {
     // Also covers #errorRetryBtn -- it's hidden the instant a fetch starts
     // (errorState is set to display:none at the top of loadSummary(), same
@@ -3191,6 +3205,15 @@
     var body = document.getElementById('calendarBody');
     body.innerHTML = '';
     filtered.forEach(function (emp) {
+      // Full name as a hover tooltip only, not a visible second line like
+      // Monthly/Daily -- this grid's whole point is fitting a full month of
+      // ~50 rows onto ONE printed landscape page (see its @media print
+      // rules), and a second line under every name would roughly double
+      // each row's height and push it onto a second page.
+      // The title itself is set as a DOM property after the row is built
+      // (see below), never string-concatenated into this markup --
+      // escapeHtml() doesn't escape quotes, same reasoning as the Daily
+      // chip's own branchTitle.
       var rowHtml = '<td>' + escapeHtml(emp.name) + '</td>';
       for (var d = 1; d <= lastCalendarDaysInMonth; d++) {
         var mark = emp.days && emp.days[d];
@@ -3207,6 +3230,7 @@
       }
       var tr = document.createElement('tr');
       tr.innerHTML = rowHtml;
+      if (emp.fullName) tr.firstElementChild.title = emp.fullName;
       body.appendChild(tr);
     });
 
@@ -3437,6 +3461,7 @@
 
     chip.innerHTML =
       '<div class="chip-header"><span class="chip-name">' + escapeHtml(emp.name) + '</span>' + lateHtml + '</div>' +
+      fullNameHtml(emp) +
       branchHtml +
       shiftHtml +
       noteHtml +

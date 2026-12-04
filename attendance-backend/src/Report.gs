@@ -528,7 +528,13 @@ function buildEmployeeReportPdfBlob_(employee, year, month, precomputedLogsByEmp
 
   try {
     var tz = Session.getScriptTimeZone();
-    var headerLabel = employee.Name + ' (' + employee.EmployeeID + ') -- ' +
+    // Full name (when typed in) sits right after the nickname rather than
+    // replacing it -- the nickname is what everyone in the office actually
+    // calls this person, the full name is what a printed record handed to
+    // payroll/HR needs; see employeeFullName_ for why the two stay separate.
+    var fullName = employeeFullName_(employee);
+    var headerLabel = employee.Name + (fullName ? ' - ' + fullName : '') +
+      ' (' + employee.EmployeeID + ') -- ' +
       Utilities.formatDate(new Date(year, month - 1, 1), tz, 'MMMM yyyy');
     // setWrap so a long name doesn't force column A wide enough to unbalance
     // the table below it -- writeMonthlyReportData_'s own autoResizeColumns
@@ -2887,6 +2893,26 @@ function getAllEmployees_() {
   return list;
 }
 
+/**
+ * "FirstName Surname" off the Employees sheet's own FirstName/Surname
+ * columns (added 2026-12-04), or '' when neither is filled in. Kept separate
+ * from `Name` on purpose: `Name` is the short nickname everything else keys
+ * off (Kiosk greeting, admin menu lookups, Dashboard deep links, sort
+ * order), so the legal full name is purely an extra display line, never a
+ * replacement -- an employee nobody has typed a full name for yet just shows
+ * the nickname alone, exactly as before. Those two columns are appended
+ * after ExtraShift and deliberately NOT in CANONICAL_HEADERS (same reasoning
+ * as ExtraShift/FirstWorkingDay -- that list drives a position-based header
+ * repair), and getAllEmployees_/findEmployee map every header by name, so a
+ * sheet that doesn't have the columns at all just reads undefined here.
+ */
+function employeeFullName_(emp) {
+  return [emp.FirstName, emp.Surname]
+    .map(function (part) { return part === undefined || part === null ? '' : String(part).trim(); })
+    .filter(function (part) { return part !== ''; })
+    .join(' ');
+}
+
 /** Returns { [employeeId]: { [dayOfMonth]: { timeIn, timeOut, shift, late, otMinutes, otQuarters } } } for the given month. */
 /** Full-history scan -- fine for Report/Recompute, which run from the menu with minutes of budget and need to reach arbitrary past months. See getRecentMonthLogsByEmployee_ for the Kiosk's bounded-cost equivalent. */
 function getMonthLogsByEmployee_(year, month) {
@@ -3262,6 +3288,7 @@ function getDashboardSummaryData_(year, month) {
     return {
       employeeId: emp.EmployeeID,
       name: emp.Name,
+      fullName: employeeFullName_(emp),
       department: emp.Department,
       branch: emp.Branch || '', // 'PP'/'TL' -- see BRANCHES in Attendance.gs; the Dashboard maps these to Phrom Phong/Thonglor for display
       daysWorked: totals.daysWorked,
@@ -3428,6 +3455,7 @@ function getDashboardCalendarData_(year, month) {
     return {
       employeeId: emp.EmployeeID,
       name: emp.Name,
+      fullName: employeeFullName_(emp),
       department: emp.Department,
       branch: emp.Branch || '',
       days: days
@@ -3695,7 +3723,7 @@ function handleDashboardDaily_(params) {
     // onLeave, not onTime/late -- that punch is still a real AttendanceLog
     // row, just not surfaced by this endpoint's bucket for that day.
     if (FULL_DAY_OFF_SHIFTS.indexOf(shift) !== -1) {
-      onLeave.push({ employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '', shift: shift });
+      onLeave.push({ employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '', shift: shift });
       return;
     }
 
@@ -3704,7 +3732,7 @@ function handleDashboardDaily_(params) {
     if (inRow) {
       var outRow = outRowByEmployee[emp.EmployeeID];
       var punchEntry = {
-        employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '',
+        employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '',
         inTime: Utilities.formatDate(inRow.ts, tz, 'HH:mm'),
         // Where they actually tapped -- separate from `branch` above (their
         // assigned home branch in Employees), which stays what it always
@@ -3768,7 +3796,7 @@ function handleDashboardDaily_(params) {
       var eventOutRow = outRowByEmployee[emp.EmployeeID];
       var eventStartMinutes = getShiftStartMinutes_(shift);
       onTime.push({
-        employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '',
+        employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '',
         inTime: eventStartMinutes !== null ? minutesToHHMM_(eventStartMinutes) : '',
         punchBranch: '',
         outPunchBranch: eventOutRow ? eventOutRow.punchBranch : null,
@@ -3783,7 +3811,7 @@ function handleDashboardDaily_(params) {
     }
     // FULL_DAY_OFF_SHIFTS already handled above, so whatever reaches here
     // with no real IN and no Event/Special override is a genuine no-show.
-    absent.push({ employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '', shift: shift });
+    absent.push({ employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '', shift: shift });
   });
 
   return ok_({
