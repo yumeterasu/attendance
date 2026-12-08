@@ -770,8 +770,9 @@
      employeeFullName_ in Report.gs) as a quiet second line under the
      nickname, never replacing it -- the nickname is still what everyone
      scans for, and an employee with no full name typed in yet simply has
-     no second line rather than an empty-looking gap. Shared by the Monthly
-     name cell and the Daily name chip. */
+     no second line rather than an empty-looking gap. Monthly only -- the
+     Daily name chips deliberately show the nickname alone (admin request,
+     2026-12-08: the extra line only added noise to a glance-at-it grid). */
   .full-name { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
 
   /* A real <button> (click opens the shared #annualLeavePopover below,
@@ -3461,7 +3462,6 @@
 
     chip.innerHTML =
       '<div class="chip-header"><span class="chip-name">' + escapeHtml(emp.name) + '</span>' + lateHtml + '</div>' +
-      fullNameHtml(emp) +
       branchHtml +
       shiftHtml +
       noteHtml +

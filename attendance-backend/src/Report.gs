@@ -3723,7 +3723,7 @@ function handleDashboardDaily_(params) {
     // onLeave, not onTime/late -- that punch is still a real AttendanceLog
     // row, just not surfaced by this endpoint's bucket for that day.
     if (FULL_DAY_OFF_SHIFTS.indexOf(shift) !== -1) {
-      onLeave.push({ employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '', shift: shift });
+      onLeave.push({ employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '', shift: shift });
       return;
     }
 
@@ -3732,7 +3732,7 @@ function handleDashboardDaily_(params) {
     if (inRow) {
       var outRow = outRowByEmployee[emp.EmployeeID];
       var punchEntry = {
-        employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '',
+        employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '',
         inTime: Utilities.formatDate(inRow.ts, tz, 'HH:mm'),
         // Where they actually tapped -- separate from `branch` above (their
         // assigned home branch in Employees), which stays what it always
@@ -3796,7 +3796,7 @@ function handleDashboardDaily_(params) {
       var eventOutRow = outRowByEmployee[emp.EmployeeID];
       var eventStartMinutes = getShiftStartMinutes_(shift);
       onTime.push({
-        employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '',
+        employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '',
         inTime: eventStartMinutes !== null ? minutesToHHMM_(eventStartMinutes) : '',
         punchBranch: '',
         outPunchBranch: eventOutRow ? eventOutRow.punchBranch : null,
@@ -3811,7 +3811,7 @@ function handleDashboardDaily_(params) {
     }
     // FULL_DAY_OFF_SHIFTS already handled above, so whatever reaches here
     // with no real IN and no Event/Special override is a genuine no-show.
-    absent.push({ employeeId: emp.EmployeeID, name: emp.Name, fullName: employeeFullName_(emp), department: emp.Department, branch: emp.Branch || '', shift: shift });
+    absent.push({ employeeId: emp.EmployeeID, name: emp.Name, department: emp.Department, branch: emp.Branch || '', shift: shift });
   });
 
   return ok_({
