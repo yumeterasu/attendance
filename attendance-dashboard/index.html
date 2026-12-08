@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-09-16.1" />
+<meta name="app-version" content="2026-12-08.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -445,8 +445,31 @@
      there's no flash of the wrong view while the page is still parsing. */
   #monthlyView, #calendarView { display: none; }
 
-  .controls .field input[type="date"] {
+  /* The Daily date picker always reads DD/MM/YYYY. A native date input
+     formats its own text from the browser's locale (an English-US Chrome
+     shows MM/DD/YYYY) and offers no way to override it, so its text is made
+     invisible and .date-text is drawn over it instead. The input itself
+     stays, for the box styling, the calendar icon and the native picker.
+     Both pseudo-elements are needed: the first is Chrome/Edge, the second
+     iOS Safari. */
+  .date-box { position: relative; }
+  .controls .field .date-box input[type="date"] {
     cursor: pointer;
+    color: transparent;
+  }
+  .date-box input[type="date"]::-webkit-datetime-edit,
+  .date-box input[type="date"]::-webkit-date-and-time-value { opacity: 0; }
+  .date-text {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 15px;
+    display: flex;
+    align-items: center;
+    font-size: 15px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
   }
 
   /* Present/Absent stat tiles -- semantic color (green/red) carries the
@@ -1361,7 +1384,10 @@
       </div>
       <div class="field" id="dateField" style="flex-basis:180px;">
         <label for="dailyDateInput" data-i18n="dateLabel">Date</label>
-        <input type="date" id="dailyDateInput" />
+        <div class="date-box">
+          <input type="date" id="dailyDateInput" />
+          <span class="date-text" id="dailyDateText" aria-hidden="true"></span>
+        </div>
       </div>
       <div class="field" id="deptFilterField" style="display:none;">
         <label for="deptFilterSelect" data-i18n="deptFilterLabel">Department</label>
@@ -3617,6 +3643,33 @@
     });
   }
 
+  // Mirrors the input's YYYY-MM-DD value into the DD/MM/YYYY overlay. The
+  // picker's own "Clear" leaves the value empty, so show the pattern then
+  // rather than a blank box.
+  function syncDailyDateText() {
+    var parts = dailyDateInput.value.split('-');
+    document.getElementById('dailyDateText').textContent =
+      parts.length === 3 ? parts[2] + '/' + parts[1] + '/' + parts[0] : 'DD/MM/YYYY';
+  }
+  function openDailyDatePicker() {
+    // Absent on older browsers, which open their picker on tap anyway.
+    if (!dailyDateInput.showPicker) return;
+    try { dailyDateInput.showPicker(); } catch (e) {}
+  }
+  // The input's hidden segments are still in the browser's own order, so
+  // typing "08/12" the way the overlay reads would silently pick 12 August.
+  // Typing is blocked and dates are chosen from the calendar instead; Tab
+  // and Escape keep working, as does any browser shortcut.
+  dailyDateInput.addEventListener('keydown', function (e) {
+    if (!dailyDateInput.showPicker || e.key === 'Tab' || e.key === 'Escape' || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (e.key === 'Enter' || e.key === ' ') openDailyDatePicker();
+  });
+  // Clicking the text area would otherwise only focus an invisible segment;
+  // the whole box now opens the calendar, not just the small icon.
+  dailyDateInput.addEventListener('click', openDailyDatePicker);
+  dailyDateInput.addEventListener('input', syncDailyDateText);
+  dailyDateInput.addEventListener('change', syncDailyDateText);
   dailyDateInput.addEventListener('change', loadDaily);
   document.getElementById('dailyRefreshBtn').addEventListener('click', loadDaily);
   document.getElementById('dailyErrorRetryBtn').addEventListener('click', loadDaily);
@@ -3732,6 +3785,7 @@
     var mm = String(now.getMonth() + 1).padStart(2, '0');
     var dd = String(now.getDate()).padStart(2, '0');
     dailyDateInput.value = now.getFullYear() + '-' + mm + '-' + dd;
+    syncDailyDateText();
   })();
 
   document.querySelectorAll('.lang-btn').forEach(function (btn) {
