@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-08.1" />
+<meta name="app-version" content="2026-12-09.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -708,7 +708,11 @@
   thead th[data-sort="department"] { min-width: 124px; }
   thead th[data-sort="specialAllowance"] { min-width: 117px; }
   thead th[data-sort="unpaidLeaveDays"] { min-width: 78px; }
-  thead th[data-sort="unpaidLeaveDeduction"] { min-width: 117px; }
+  /* Was 117px, which contradicted the max-width:90px just below (min-width
+     always wins over max-width) and kept this column wider than its content
+     needs -- "฿98,765.43", the widest realistic pill, measures ~96px with
+     padding, so 96px is the real floor and frees ~21px for the row. */
+  thead th[data-sort="unpaidLeaveDeduction"] { min-width: 96px; }
   /* Both labels are wider than the pill content ever needs to be
      ("Unpaid Leave" renders wider than a day-count pill, "Deduction"
      wider than a ฿ amount) -- letting just these two headers wrap onto
@@ -795,8 +799,17 @@
      scans for, and an employee with no full name typed in yet simply has
      no second line rather than an empty-looking gap. Monthly only -- the
      Daily name chips deliberately show the nickname alone (admin request,
-     2026-12-08: the extra line only added noise to a glance-at-it grid). */
-  .full-name { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
+     2026-12-08: the extra line only added noise to a glance-at-it grid).
+     Wraps onto a second line past 124px instead of staying on one: td is
+     white-space:nowrap, so a long legal name (real feedback, 2026-12-09 --
+     something like "Thanaphon Sukhonthamat") used to stretch the Employee
+     column from ~108px to ~143px, and since #monthlyView .card never
+     clips/scrolls (see its own comment above) that pushed the table's last
+     column, Deduction, out past the card's right edge. Capping this one
+     line's width caps the column's width too; a block child's max-width
+     counts toward its cell's intrinsic width, so no table-layout change is
+     needed. overflow-wrap covers a single unbroken word longer than the cap. */
+  .full-name { display: block; max-width: 124px; white-space: normal; overflow-wrap: anywhere; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
 
   /* A real <button> (click opens the shared #annualLeavePopover below,
      see renderRows) rather than a hover-only title -- a touch-screen
