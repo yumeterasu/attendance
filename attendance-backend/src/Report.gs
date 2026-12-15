@@ -3033,6 +3033,31 @@ function aggregateMonthLogs_(values, year, month) {
 }
 
 /**
+ * Row order of the Dashboard's Monthly table: Phrom Phong before Thonglor,
+ * Japanese before Thai within each branch, then EmployeeID ascending. The
+ * same branch-then-department convention the Schedule sheet's own row order
+ * already follows (see BRANCHES, Attendance.gs). Depends only on who the
+ * employee is -- never on that month's numbers -- so the order is the same
+ * every month. A blank or unrecognized Branch sorts after both real
+ * branches instead of being mistaken for one of them, and any department
+ * other than Japanese counts as Thai.
+ */
+function compareDashboardSummaryEmployees_(a, b) {
+  var branchRank = function (emp) {
+    var i = BRANCHES.indexOf(emp.Branch);
+    return i === -1 ? BRANCHES.length : i;
+  };
+  var branchA = branchRank(a), branchB = branchRank(b);
+  if (branchA !== branchB) return branchA - branchB;
+
+  var deptA = a.Department === 'Japanese' ? 0 : 1;
+  var deptB = b.Department === 'Japanese' ? 0 : 1;
+  if (deptA !== deptB) return deptA - deptB;
+
+  return String(a.EmployeeID).localeCompare(String(b.EmployeeID));
+}
+
+/**
  * Same per-employee totals as the Summary sheet
  * (writeMonthlySummaryData_ / writeYearlySummaryData_), but returned as
  * plain data instead of written into sheet cells -- backs the web
@@ -3050,7 +3075,7 @@ function getDashboardSummaryData_(year, month) {
   // filter), no need to re-read the Employees sheet each time.
   var allEmployees = getAllEmployees_();
 
-  var totalsByEmployee, leaveCountsByEmployee, leaveDetailByEmployee, sortGroupFor;
+  var totalsByEmployee, leaveCountsByEmployee, leaveDetailByEmployee;
   // Same two Allowances.gs readers the Summary sheet uses for its own
   // "Special Allowance (Baht)" column (writeYearlySummaryData_/
   // writeMonthlySummaryData_, both above) -- one read of the whole
@@ -3098,7 +3123,6 @@ function getDashboardSummaryData_(year, month) {
     // entries itself (sumRoundedAllowances_), so there's no separate totals
     // map to keep in sync with this one.
     allowanceEntriesByEmployee = getAllowanceEntriesForYear_(year);
-    sortGroupFor = function (emp) { return reportSortGroupFromTotal_(emp, totalsByEmployee[emp.EmployeeID]); };
     fiscalMonths = getFiscalMonths_(year);
     salaryCache = {};
     historicalByMonth = {};
@@ -3151,7 +3175,6 @@ function getDashboardSummaryData_(year, month) {
       });
     });
     allowancesByEmployee = getAllowancesForMonth_(year, month);
-    sortGroupFor = function (emp) { return reportSortGroup_(emp, logsByEmployee[emp.EmployeeID]); };
   }
 
   // Same "Active, or has data this period" rule as the Summary sheet
@@ -3190,11 +3213,13 @@ function getDashboardSummaryData_(year, month) {
     return (isTrue_(emp.Active) || hasData || hasAllowance) && !isDashboardExcludedEmployee_(emp);
   });
 
-  employees = employees.slice().sort(function (a, b) {
-    var groupA = sortGroupFor(a), groupB = sortGroupFor(b);
-    if (groupA !== groupB) return groupA - groupB;
-    return String(a.EmployeeID).localeCompare(String(b.EmployeeID));
-  });
+  // Fixed order, identical every month and for "All" (admin request,
+  // 2026-12-15) -- see compareDashboardSummaryEmployees_. Deliberately NOT
+  // reportSortGroup_/reportSortGroupFromTotal_ (still what the Summary
+  // sheet, the Report tab and the PDFs use): those float a Thai employee who
+  // had OT above the other Thai staff, so one person's row jumped around
+  // from month to month on this page.
+  employees = employees.slice().sort(compareDashboardSummaryEmployees_);
 
   var zeroLeaveCounts = {};
   LEAVE_COUNT_TYPES.forEach(function (t) { zeroLeaveCounts[t] = 0; });
