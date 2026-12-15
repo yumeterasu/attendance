@@ -312,7 +312,7 @@ function menuAddNewEmployee_() {
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var startsInFuture = !!firstWorkingDay && firstWorkingDay.getTime() > today.getTime();
 
-  ensureColumns_('Employees', ['KioskPIN', 'CreatedAt', 'FirstWorkingDay', 'StartDate']);
+  ensureColumns_('Employees', ['KioskPIN', 'CreatedAt', 'FirstWorkingDay']);
   var sheet = getSheet_('Employees');
   var values = sheet.getDataRange().getValues();
   var headers = values[0];
@@ -368,15 +368,14 @@ function menuAddNewEmployee_() {
     CreatedAt: new Date(),
     OTEligible: true
   };
-  if (firstWorkingDay) newEmployeeFields.FirstWorkingDay = firstWorkingDay; // recorded either way (even a today/past date) as a real join-date record -- only startsInFuture actually holds Active off because of it
-  // The permanent start date the Dashboard's probation badge reads
-  // (probationStatusForMonth_, Report.gs). A separate column from
-  // FirstWorkingDay on purpose: applyScheduledActivations_ (Admin.gs) CLEARS
-  // FirstWorkingDay the moment a pre-created hire activates, and a hire who
-  // starts "today" has it blank to begin with, so neither can answer "when
-  // did this person start" later. Always filled here -- the typed date, or
-  // today when the prompt was left blank.
-  newEmployeeFields.StartDate = firstWorkingDay || today;
+  // Always filled -- the typed date, or today when the prompt was left blank
+  // (admin request, 2026-12-15) -- because this is now the permanent record of
+  // when someone started, which the Dashboard's probation badge reads
+  // (probationStatusForMonth_, Report.gs). It used to be left blank for a
+  // start-today hire and cleared by applyScheduledActivations_ for a
+  // pre-created one, so neither could answer "when did this person start"
+  // later. Only startsInFuture holds Active off because of it.
+  newEmployeeFields.FirstWorkingDay = firstWorkingDay || today;
   appendRow_('Employees', newEmployeeFields);
 
   // Force plain-text format on the PIN cell and re-set the value -- setting

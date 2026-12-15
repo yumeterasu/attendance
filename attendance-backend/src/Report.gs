@@ -2349,15 +2349,17 @@ function scheduleSortKey_(emp) {
  * applyScheduledActivations_ sweep flips them Active (which only happens ON
  * their actual start date, not before) would get a sheet silently missing
  * that row entirely -- a real gap reported 2026-12-03. Once the sweep does
- * flip them Active and clear FirstWorkingDay, this returns false and the
- * plain isTrue_(emp.Active) check below covers them instead -- no double
- * counting, since both builders' "only add rows not already on the sheet"
- * logic skips anyone already appended.
+ * flip them Active, this returns false and the plain isTrue_(emp.Active)
+ * check below covers them instead -- no double counting, since both
+ * builders' "only add rows not already on the sheet" logic skips anyone
+ * already appended.
  *
- * Mirrors applyScheduledActivations_'s own LastWorkingDay guard (Admin.gs)
- * for the exact same reason: an already-departed employee's old
- * FirstWorkingDay from their original hire must never resurrect them onto a
- * sheet built for a month after they left.
+ * Mirrors applyScheduledActivations_'s own guards (Admin.gs) for the exact
+ * same reason: an already-departed employee's old FirstWorkingDay from their
+ * original hire must never resurrect them onto a sheet built for a month
+ * after they left. FirstWorkingDay is no longer cleared on activation
+ * (2026-12-15), so that is now enforced by LastWorkingDay plus
+ * isPendingFirstWorkingDay_'s grace window, not by the date being gone.
  */
 function isUpcomingHireForMonth_(emp, year, month) {
   if (isTrue_(emp.Active)) return false;
@@ -2367,6 +2369,8 @@ function isUpcomingHireForMonth_(emp, year, month) {
   var firstDay = new Date(firstDayRaw);
   if (isNaN(firstDay.getTime())) return false;
   var firstDayOnly = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate());
+  var now = new Date();
+  if (!isPendingFirstWorkingDay_(firstDayOnly, new Date(now.getFullYear(), now.getMonth(), now.getDate()))) return false;
   var monthEnd = new Date(year, month, 0); // day 0 of next month == last day of this month
   return firstDayOnly.getTime() <= monthEnd.getTime();
 }
@@ -2899,7 +2903,7 @@ var PROBATION_FULL_MONTH_CUTOFF_DAY = 15;
 
 /**
  * Where a Thai employee stands on probation in one calendar month, off the
- * Employees sheet's StartDate column (admin rule, 2026-12-15). Display only:
+ * Employees sheet's FirstWorkingDay column (admin rule, 2026-12-15). Display only:
  * nothing reads this to gate OT, pay or anything else -- the per-month "OT
  * Eligible" cell on the Salary sheet is still the only lever that changes
  * money.
@@ -2915,11 +2919,11 @@ var PROBATION_FULL_MONTH_CUTOFF_DAY = 15;
  * Returns {phase: 'probation', month: 1..3, of: 3}, {phase: 'passed'}, or
  * null for every other month (before the start, or long after passing) and
  * for anyone this doesn't apply to: not Thai (admin asked for Thai only for
- * now), or no StartDate on file. Existing staff have no StartDate (only
- * Add New Employee writes it), which is exactly the "new hires from now on"
- * scope that was asked for -- they stay null rather than being guessed from
- * CreatedAt or FirstWorkingDay, both of which are unreliable for this (see
- * menuAddNewEmployee_, Menu.gs).
+ * now), or no FirstWorkingDay on file. Staff hired before 2026-12-15 had it
+ * cleared when they activated (or never had it), which is exactly the "new
+ * hires from now on" scope that was asked for -- they stay null rather than
+ * being guessed from CreatedAt, which is the date the row was entered, not
+ * the start date.
  *
  * A hand-typed DD/MM/YYYY text cell is accepted as well as a real date cell,
  * since this column is edited directly in the sheet like every other
@@ -2928,7 +2932,7 @@ var PROBATION_FULL_MONTH_CUTOFF_DAY = 15;
  */
 function probationStatusForMonth_(emp, year, month) {
   if (emp.Department !== 'Thai') return null;
-  var raw = emp.StartDate;
+  var raw = emp.FirstWorkingDay;
   if (!raw) return null;
   var start = (typeof raw === 'string') ? (parseStrictDdMmYyyy_(raw) || new Date(raw)) : new Date(raw);
   if (isNaN(start.getTime())) return null;

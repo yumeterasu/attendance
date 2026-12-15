@@ -101,6 +101,21 @@ function applyScheduledDeactivations_() {
   return deactivated;
 }
 
+/** How many days past an Inactive employee's FirstWorkingDay they still count as a pending hire -- see applyScheduledActivations_. */
+var PENDING_HIRE_GRACE_DAYS = 7;
+
+/**
+ * True when an Inactive employee's FirstWorkingDay is today, in the future,
+ * or only recently past -- i.e. they look like a genuine pending hire rather
+ * than someone switched off long after they started. Shared by the
+ * activation sweep and isUpcomingHireForMonth_ (Report.gs) so the two can
+ * never disagree about who is "pending". Both arguments are date-only.
+ */
+function isPendingFirstWorkingDay_(firstDayOnly, today) {
+  var cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - PENDING_HIRE_GRACE_DAYS);
+  return firstDayOnly.getTime() >= cutoff.getTime();
+}
+
 /**
  * Scheduled activation sweep: the mirror image of
  * applyScheduledDeactivations_ above -- for every employee still Inactive
@@ -109,15 +124,21 @@ function applyScheduledDeactivations_() {
  * optional start-date prompt) without the Kiosk/Fill Missed Punches/Health
  * Check treating every day before their real start as a missed day.
  *
- * Deliberately skips any row with a real LastWorkingDay set, even an old
- * one -- without this guard, an already-departed employee (Active=false,
- * LastWorkingDay long past) would also have a FirstWorkingDay from their
- * original hire that's now ALSO in the past, and a plain "Active=false +
- * FirstWorkingDay<=today" check would wrongly reactivate them every single
- * day forever. FirstWorkingDay is cleared the moment it fires (one-shot),
- * so once used it can never matter again even if LastWorkingDay gets set
- * later -- but the LastWorkingDay guard is kept anyway as the real safety
- * net, since it doesn't depend on that ordering.
+ * FirstWorkingDay is KEPT after this fires (changed 2026-12-15 -- it used to
+ * be cleared, one-shot): it is now the permanent record of when someone
+ * started, which the Dashboard's probation badge (probationStatusForMonth_,
+ * Report.gs) reads. That removes the old one-shot protection, so "Inactive +
+ * a FirstWorkingDay that has arrived" can no longer mean "pending hire" on
+ * its own -- an employee an admin switched off by hand-editing Active
+ * (without the Deactivate Employee menu, so no LastWorkingDay) would be
+ * flipped back on every night forever. Two guards replace it:
+ *  - any row with a real LastWorkingDay is skipped, as before;
+ *  - a FirstWorkingDay more than PENDING_HIRE_GRACE_DAYS in the past is
+ *    treated as history, not a pending hire (isPendingFirstWorkingDay_). A
+ *    genuine pre-created hire always activates within a day of the date
+ *    arriving; the grace window only exists so a few missed daily runs
+ *    don't strand a new hire Inactive. The residual risk is someone hand-
+ *    deactivated within that window of their own start date.
  */
 function applyScheduledActivations_() {
   ensureColumns_('Employees', ['FirstWorkingDay', 'LastWorkingDay']);
@@ -142,8 +163,8 @@ function applyScheduledActivations_() {
     if (isNaN(firstDay.getTime())) continue;
     var firstDayOnly = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate());
     if (firstDayOnly.getTime() > today.getTime()) continue;
+    if (!isPendingFirstWorkingDay_(firstDayOnly, today)) continue;
     sheet.getRange(i + 1, activeCol + 1).setValue(true);
-    sheet.getRange(i + 1, firstDayCol + 1).setValue('');
     activated.push(values[i][nameCol]);
   }
 
