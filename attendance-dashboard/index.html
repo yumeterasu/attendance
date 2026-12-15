@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-09.1" />
+<meta name="app-version" content="2026-12-15.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -2965,12 +2965,33 @@
     });
   });
 
+  // True for an all-zero row -- nobody who has worked, taken any leave, or
+  // earned/lost any money this period. Admin request, 2026-12-15: an employee
+  // pre-created before their start date (or hired after the viewed month)
+  // showed up as a row of zeros and "—" at the bottom of the table. Days
+  // Worked alone is NOT the test: someone on Maternity/Annual Leave for the
+  // whole month legitimately has 0 days worked but a real leave entry, and
+  // someone with only a Special Allowance has real money on the row -- hiding
+  // either would make that data silently disappear from the Dashboard.
+  // Display-only; the backend payload, the Summary tab, and the PDF are
+  // untouched, and the row reappears the moment any of these becomes nonzero.
+  function isEmptyMonthlyRow(emp) {
+    if (emp.daysWorked) return false;
+    if (emp.lateCount || emp.overCount || emp.otMinutes || emp.otQuarters) return false;
+    // null (not eligible) and 0 are both "no money" -- only a real nonzero counts.
+    if (emp.otPay || emp.specialAllowance || emp.unpaidLeaveDeduction) return false;
+    var leave = emp.leave || {};
+    return !Object.keys(leave).some(function (k) { return leave[k]; });
+  }
+
   function renderSummaryResult(data) {
-    lastEmployees = data.employees;
+    // Also what every sort/modal-reopen below reads, so a hidden row can never
+    // reappear through one of those paths.
+    lastEmployees = data.employees.filter(function (emp) { return !isEmptyMonthlyRow(emp); });
     currentSortKey = null;
     currentSortDir = 'asc';
 
-    if (data.employees.length === 0) {
+    if (lastEmployees.length === 0) {
       document.getElementById('emptyState').style.display = 'block';
       document.getElementById('monthlyPrintBtn').disabled = true;
       return;
