@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.3" />
+<meta name="app-version" content="2026-12-15.4" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1520,9 +1520,8 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="absentCard">
           <div class="section-label" data-i18n="absentSectionTitle">Absent today — scheduled, didn't punch in</div>
-          <div id="absentEmptyState" style="display:none;padding:4px 20px 20px;color:var(--text-muted);font-size:13px;" data-i18n="absentEmpty">Nobody — everyone scheduled today showed up.</div>
           <div class="name-list" id="absentList"></div>
         </div>
 
@@ -1708,7 +1707,6 @@
       onTimeLabel: 'On Time',
       onTimeHint: 'Punched in on time.',
       absentSectionTitle: 'Absent today — didn’t punch in',
-      absentEmpty: 'Nobody — everyone scheduled today showed up.',
       onLeaveSectionTitle: 'On leave today',
       onLeaveEmpty: 'Nobody on leave today.',
       checkedInSectionTitle: 'Checked in today',
@@ -1791,7 +1789,6 @@
       onTimeLabel: '定刻',
       onTimeHint: '定刻に打刻した。',
       absentSectionTitle: '本日の欠勤者 — 未打刻',
-      absentEmpty: '該当者なし — 本日予定の全員が出勤しました。',
       onLeaveSectionTitle: '本日の休暇者',
       onLeaveEmpty: '本日、休暇者はいません。',
       checkedInSectionTitle: '本日の出勤者',
@@ -3638,7 +3635,11 @@
     document.getElementById('lateCount').textContent = data.lateCount;
     document.getElementById('onLeaveCount').textContent = data.onLeaveCount;
     document.getElementById('onTimeCount').textContent = data.onTimeCount;
-    document.getElementById('absentEmptyState').style.display = data.absentCount === 0 ? 'block' : 'none';
+    // The whole Absent card is left out on a day nobody was absent (admin
+    // request, 2026-12-15) rather than shown with a "nobody" sentence -- the
+    // red Absent tile above already says 0, and the card only ever earns its
+    // space when it has names to list. On Leave keeps its own empty message.
+    document.getElementById('absentCard').style.display = data.absentCount === 0 ? 'none' : '';
     document.getElementById('onLeaveEmptyState').style.display = data.onLeaveCount === 0 ? 'block' : 'none';
     document.getElementById('onTimeEmptyState').style.display = (data.onTimeCount === 0 && data.lateCount === 0) ? 'block' : 'none';
     renderNameList('absentList', lastAbsent);
