@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.6" />
+<meta name="app-version" content="2026-12-15.7" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -712,18 +712,18 @@
      needs -- "฿98,765.43", the widest realistic pill, measures ~96px with
      padding, so 96px is the real floor and frees ~21px for the row. */
   thead th[data-sort="unpaidLeaveDeduction"] { min-width: 96px; }
-  /* Both labels are wider than the pill content ever needs to be
-     ("Unpaid Leave" renders wider than a day-count pill, "Deduction"
-     wider than a ฿ amount) -- letting just these two headers wrap onto
-     two lines removes the header text as the thing forcing the column
-     wide, so the narrower pill underneath drives the real column width
-     instead (real feedback, 2026-11-13: the single-line header was
-     pushing the table past main's max-width and spilling out of the
-     card, since #monthlyView .card deliberately never scrolls/clips). */
-  thead th[data-sort="unpaidLeaveDays"], thead th[data-sort="unpaidLeaveDeduction"] {
-    white-space: normal;
-    max-width: 90px;
-  }
+  /* Kept on ONE line, sort arrow included (real feedback, 2026-12-15).
+     These two headers used to be allowed to wrap (white-space: normal +
+     max-width: 90px, 2026-11-13) so the narrow pills underneath, not the
+     label, set the column width -- but in English "UNPAID LEAVE" fit the 90px
+     while the sort arrow after it did not, so the arrow dropped onto a
+     second line by itself and the whole header row grew to 55px tall.
+     Measured in headless Chrome at a 1552px window: single-line costs the
+     Unpaid Leave column ~21px, which the other columns absorb (table stays
+     1210px inside the 1212px card, header row 40px). On a ~1100px window the
+     table was already spilling past the card before this change and spills
+     ~36px further now -- accepted, the Monthly view is a desktop view. */
+  thead th[data-sort="unpaidLeaveDays"], thead th[data-sort="unpaidLeaveDeduction"] { white-space: nowrap; }
   thead th[data-sort="leaveTotal"] { min-width: 78px; }
   /* Rounds the corners #monthlyView .card's overflow:hidden used to clip
      for free (see that rule's own comment) -- top corners only need it on
