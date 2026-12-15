@@ -2893,6 +2893,54 @@ function getAllEmployees_() {
   return list;
 }
 
+/** Months of probation, and the last day of a start month that still counts as a full probation month. */
+var PROBATION_MONTHS = 3;
+var PROBATION_FULL_MONTH_CUTOFF_DAY = 15;
+
+/**
+ * Where a Thai employee stands on probation in one calendar month, off the
+ * Employees sheet's StartDate column (admin rule, 2026-12-15). Display only:
+ * nothing reads this to gate OT, pay or anything else -- the per-month "OT
+ * Eligible" cell on the Salary sheet is still the only lever that changes
+ * money.
+ *
+ * The rule is by calendar month, not by days worked: a start on day 1-15
+ * makes the start month probation month 1 even though only part of it was
+ * worked; a start on day 16+ doesn't count that month at all, so month 1 is
+ * the NEXT month. Probation is PROBATION_MONTHS counted months, and the
+ * month right after the last one is the "passed" month. Examples (start ->
+ * counted months -> passed): 1 Jan -> Jan-Mar -> Apr; 15 Jan -> Jan-Mar ->
+ * Apr; 16 Jan -> Feb-Apr -> May.
+ *
+ * Returns {phase: 'probation', month: 1..3, of: 3}, {phase: 'passed'}, or
+ * null for every other month (before the start, or long after passing) and
+ * for anyone this doesn't apply to: not Thai (admin asked for Thai only for
+ * now), or no StartDate on file. Existing staff have no StartDate (only
+ * Add New Employee writes it), which is exactly the "new hires from now on"
+ * scope that was asked for -- they stay null rather than being guessed from
+ * CreatedAt or FirstWorkingDay, both of which are unreliable for this (see
+ * menuAddNewEmployee_, Menu.gs).
+ *
+ * A hand-typed DD/MM/YYYY text cell is accepted as well as a real date cell,
+ * since this column is edited directly in the sheet like every other
+ * correction here; a native `new Date("05/01/2026")` would silently read
+ * that as May 1st (US order), so text goes through the strict parser first.
+ */
+function probationStatusForMonth_(emp, year, month) {
+  if (emp.Department !== 'Thai') return null;
+  var raw = emp.StartDate;
+  if (!raw) return null;
+  var start = (typeof raw === 'string') ? (parseStrictDdMmYyyy_(raw) || new Date(raw)) : new Date(raw);
+  if (isNaN(start.getTime())) return null;
+
+  var firstCountedMonth = start.getFullYear() * 12 + start.getMonth() +
+    (start.getDate() <= PROBATION_FULL_MONTH_CUTOFF_DAY ? 0 : 1);
+  var offset = (Number(year) * 12 + Number(month) - 1) - firstCountedMonth;
+  if (offset >= 0 && offset < PROBATION_MONTHS) return { phase: 'probation', month: offset + 1, of: PROBATION_MONTHS };
+  if (offset === PROBATION_MONTHS) return { phase: 'passed' };
+  return null;
+}
+
 /**
  * "FirstName Surname" off the Employees sheet's own FirstName/Surname
  * columns (added 2026-12-04), or '' when neither is filled in. Kept separate
@@ -3316,6 +3364,9 @@ function getDashboardSummaryData_(year, month) {
       fullName: employeeFullName_(emp),
       department: emp.Department,
       branch: emp.Branch || '', // 'PP'/'TL' -- see BRANCHES in Attendance.gs; the Dashboard maps these to Phrom Phong/Thonglor for display
+      // Single month only -- a fiscal-year row spans months with different
+      // statuses, so there is no one honest value to show on it.
+      probation: isAllMonths ? null : probationStatusForMonth_(emp, year, month),
       daysWorked: totals.daysWorked,
       lateCount: totals.lateCount,
       lateDetail: lateDetail,

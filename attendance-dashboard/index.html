@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.4" />
+<meta name="app-version" content="2026-12-15.5" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -808,6 +808,23 @@
      line's width caps the column's width too; a block child's max-width
      counts toward its cell's intrinsic width, so no table-layout change is
      needed. overflow-wrap covers a single unbroken word longer than the cap. */
+  /* Probation badge under a Thai new hire's name (Monthly only). Amber while
+     the person is in one of the 3 counted months, green in the single month
+     after, so "still on probation" and "has passed" read apart at a glance
+     without reading the words. */
+  .probation-pill {
+    display: inline-block;
+    margin-top: 3px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .probation-pill.passed { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
   .dept-flag { width: 18px; height: 12px; margin-left: 6px; vertical-align: -1px; border: 1px solid rgba(20, 30, 50, 0.18); border-radius: 2px; box-sizing: content-box; }
   .full-name { display: block; max-width: 124px; white-space: normal; overflow-wrap: anywhere; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
 
@@ -1718,6 +1735,10 @@
       leaveSubstitutional: 'Substitutional',
       leaveUnpaid: 'Unpaid',
       leaveMaternity: 'Maternity',
+      probationBadge: function (n, of) { return 'Probation ' + n + '/' + of; },
+      probationBadgeTitle: function (n, of) { return 'Month ' + n + ' of ' + of + ' counted toward probation'; },
+      probationPassed: 'Passed probation',
+      probationPassedTitle: 'First month after finishing probation',
       annualLeaveOverBudgetTitle: function (n) { return 'Annual Leave used: ' + n + ' days — exceeds the 6-day entitlement for this fiscal year, needs a retroactive payroll deduction.'; },
       viewerName: 'Viewer',
       updateAvailable: 'A new version of this page is available.',
@@ -1800,6 +1821,10 @@
       leaveSubstitutional: '代休',
       leaveUnpaid: '無給休暇',
       leaveMaternity: '産休',
+      probationBadge: function (n, of) { return '試用期間 ' + n + '/' + of; },
+      probationBadgeTitle: function (n, of) { return '試用期間 ' + of + 'か月のうち ' + n + 'か月目'; },
+      probationPassed: '試用期間終了',
+      probationPassedTitle: '試用期間を終えた最初の月',
       annualLeaveOverBudgetTitle: function (n) { return '取得済みの年次有給: ' + n + '日 — 今会計年度の6日の上限を超えています。給与の遡及控除が必要です。'; },
       viewerName: 'ビューアー',
       updateAvailable: 'このページの新しいバージョンが利用可能です。',
@@ -2418,7 +2443,7 @@
       if (annualLeaveOverBudget) tr.className = 'annual-leave-row-warn';
 
       tr.innerHTML =
-        '<td class="name">' + escapeHtml(emp.name) + departmentFlagHtml(emp) + annualLeaveWarnHtml + fullNameHtml(emp) + '</td>' +
+        '<td class="name">' + escapeHtml(emp.name) + departmentFlagHtml(emp) + annualLeaveWarnHtml + fullNameHtml(emp) + probationBadgeHtml(emp) + '</td>' +
         '<td class="dept">' + escapeHtml(branchLabel(emp.branch)) + '</td>' +
         '<td class="num">' + emp.daysWorked + '</td>' +
         '<td class="num">' + lateHtml + '</td>' +
@@ -2881,6 +2906,20 @@
   };
   function departmentFlagHtml(emp) {
     return DEPARTMENT_FLAG_SVG[emp.department] || '';
+  }
+
+  // Probation status for the month on screen, off the backend's
+  // probationStatusForMonth_ (Report.gs) -- all the rule logic lives there;
+  // this only draws it. '' for everyone with no status (existing staff, non-
+  // Thai, a month outside the probation window, and every "All" row, where
+  // the backend sends null).
+  function probationBadgeHtml(emp) {
+    var p = emp.probation;
+    if (!p) return '';
+    if (p.phase === 'passed') {
+      return '<span class="probation-pill passed" title="' + escapeHtml(t('probationPassedTitle')) + '">' + escapeHtml(t('probationPassed')) + '</span>';
+    }
+    return '<span class="probation-pill" title="' + escapeHtml(t('probationBadgeTitle')(p.month, p.of)) + '">' + escapeHtml(t('probationBadge')(p.month, p.of)) + '</span>';
   }
 
   function setRefreshing(isRefreshing) {

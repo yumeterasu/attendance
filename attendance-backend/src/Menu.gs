@@ -312,7 +312,7 @@ function menuAddNewEmployee_() {
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var startsInFuture = !!firstWorkingDay && firstWorkingDay.getTime() > today.getTime();
 
-  ensureColumns_('Employees', ['KioskPIN', 'CreatedAt', 'FirstWorkingDay']);
+  ensureColumns_('Employees', ['KioskPIN', 'CreatedAt', 'FirstWorkingDay', 'StartDate']);
   var sheet = getSheet_('Employees');
   var values = sheet.getDataRange().getValues();
   var headers = values[0];
@@ -369,6 +369,14 @@ function menuAddNewEmployee_() {
     OTEligible: true
   };
   if (firstWorkingDay) newEmployeeFields.FirstWorkingDay = firstWorkingDay; // recorded either way (even a today/past date) as a real join-date record -- only startsInFuture actually holds Active off because of it
+  // The permanent start date the Dashboard's probation badge reads
+  // (probationStatusForMonth_, Report.gs). A separate column from
+  // FirstWorkingDay on purpose: applyScheduledActivations_ (Admin.gs) CLEARS
+  // FirstWorkingDay the moment a pre-created hire activates, and a hire who
+  // starts "today" has it blank to begin with, so neither can answer "when
+  // did this person start" later. Always filled here -- the typed date, or
+  // today when the prompt was left blank.
+  newEmployeeFields.StartDate = firstWorkingDay || today;
   appendRow_('Employees', newEmployeeFields);
 
   // Force plain-text format on the PIN cell and re-set the value -- setting
