@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.1" />
+<meta name="app-version" content="2026-12-15.2" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -705,7 +705,6 @@
      Over's own JA label (also 4 kanji) already accepted. */
   thead th[data-sort="name"] { min-width: 104px; }
   thead th[data-sort="branch"] { min-width: 93px; }
-  thead th[data-sort="department"] { min-width: 124px; }
   thead th[data-sort="specialAllowance"] { min-width: 117px; }
   thead th[data-sort="unpaidLeaveDays"] { min-width: 78px; }
   /* Was 117px, which contradicted the max-width:90px just below (min-width
@@ -809,6 +808,7 @@
      line's width caps the column's width too; a block child's max-width
      counts toward its cell's intrinsic width, so no table-layout change is
      needed. overflow-wrap covers a single unbroken word longer than the cap. */
+  .dept-flag { width: 18px; height: 12px; margin-left: 6px; vertical-align: -1px; border: 1px solid rgba(20, 30, 50, 0.18); border-radius: 2px; box-sizing: content-box; }
   .full-name { display: block; max-width: 124px; white-space: normal; overflow-wrap: anywhere; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
 
   /* A real <button> (click opens the shared #annualLeavePopover below,
@@ -1441,7 +1441,6 @@
             <tr>
               <th class="sortable" data-sort="name" data-i18n="tableEmployee">Employee</th>
               <th class="sortable" data-sort="branch" data-i18n="tableBranch">Branch</th>
-              <th class="sortable" data-sort="department" data-i18n="tableDepartment">Department</th>
               <th class="sortable" data-sort="daysWorked" data-i18n="tableDaysWorked">Days</th>
               <th class="sortable" data-sort="lateCount" data-i18n="tableLate">Late</th>
               <th class="sortable" data-sort="overCount" data-i18n="tableOver">Over</th>
@@ -1687,7 +1686,6 @@
       staleBanner: function (time) { return 'Showing data saved at ' + time + ' — couldn’t refresh just now. Try again in a moment.'; },
       tableEmployee: 'Employee',
       tableBranch: 'Branch',
-      tableDepartment: 'Department',
       tableDaysWorked: 'Days',
       tableLate: 'Late',
       tableOver: 'Over',
@@ -1771,7 +1769,6 @@
       staleBanner: function (time) { return time + ' 時点のデータを表示しています — 現在更新できません。しばらくしてからもう一度お試しください。'; },
       tableEmployee: '従業員',
       tableBranch: '支店',
-      tableDepartment: '部署',
       tableDaysWorked: '出勤日数',
       tableLate: '遅刻',
       tableOver: '休憩超過',
@@ -2424,9 +2421,8 @@
       if (annualLeaveOverBudget) tr.className = 'annual-leave-row-warn';
 
       tr.innerHTML =
-        '<td class="name">' + escapeHtml(emp.name) + annualLeaveWarnHtml + fullNameHtml(emp) + '</td>' +
+        '<td class="name">' + escapeHtml(emp.name) + departmentFlagHtml(emp) + annualLeaveWarnHtml + fullNameHtml(emp) + '</td>' +
         '<td class="dept">' + escapeHtml(branchLabel(emp.branch)) + '</td>' +
-        '<td class="dept">' + escapeHtml(emp.department || '') + '</td>' +
         '<td class="num">' + emp.daysWorked + '</td>' +
         '<td class="num">' + lateHtml + '</td>' +
         '<td class="num">' + overHtml + '</td>' +
@@ -2869,6 +2865,27 @@
     return emp.fullName ? '<span class="full-name">' + escapeHtml(emp.fullName) + '</span>' : '';
   }
 
+  // Replaces the Monthly table's old Department column (admin request,
+  // 2026-12-15): a small flag after the nickname says Thai/Japanese in far
+  // less room. Inline SVG rather than the flag emoji on purpose -- Windows
+  // has no flag glyphs at all, so Chrome there draws the emoji as the bare
+  // letters "TH"/"JP", and this Dashboard is mostly opened on Windows.
+  // Thailand's stripes are 1:1:2:1:1, Japan is a red disc on white; the
+  // hairline border (.dept-flag, CSS) keeps the white stripes and Japan's
+  // white field visible against the white row. The department word stays
+  // as the hover title/aria-label. A department that is neither (none today)
+  // gets no flag rather than a wrong one.
+  var DEPARTMENT_FLAG_SVG = {
+    Thai: '<svg class="dept-flag" viewBox="0 0 18 12" role="img" aria-label="Thai"><title>Thai</title>' +
+      '<rect width="18" height="12" fill="#fff"/><rect width="18" height="2" fill="#A51931"/><rect y="10" width="18" height="2" fill="#A51931"/>' +
+      '<rect y="4" width="18" height="4" fill="#2D2A4A"/></svg>',
+    Japanese: '<svg class="dept-flag" viewBox="0 0 18 12" role="img" aria-label="Japanese"><title>Japanese</title>' +
+      '<rect width="18" height="12" fill="#fff"/><circle cx="9" cy="6" r="3.6" fill="#BC002D"/></svg>'
+  };
+  function departmentFlagHtml(emp) {
+    return DEPARTMENT_FLAG_SVG[emp.department] || '';
+  }
+
   function setRefreshing(isRefreshing) {
     // Also covers #errorRetryBtn -- it's hidden the instant a fetch starts
     // (errorState is set to display:none at the top of loadSummary(), same
@@ -2910,7 +2927,6 @@
     switch (key) {
       case 'name': return emp.name || '';
       case 'branch': return branchLabel(emp.branch);
-      case 'department': return emp.department || '';
       case 'daysWorked': return emp.daysWorked;
       case 'lateCount': return emp.lateCount;
       case 'overCount': return emp.overCount;
