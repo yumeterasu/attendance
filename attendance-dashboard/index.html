@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.2" />
+<meta name="app-version" content="2026-12-15.3" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -2941,6 +2941,11 @@
     }
   }
 
+  // Columns that hold words rather than numbers -- see the header click
+  // handler below for why these start A-Z while every other column starts
+  // biggest-first. Keep in sync with sortValueFor's string-returning cases.
+  var TEXT_SORT_KEYS = ['name', 'branch'];
+
   function applySortAndRender() {
     var list = lastEmployees.slice();
     if (currentSortKey) {
@@ -2975,7 +2980,12 @@
         currentSortDir = currentSortDir === 'asc' ? 'desc' : 'asc';
       } else {
         currentSortKey = key;
-        currentSortDir = 'asc';
+        // First click on a number column puts the biggest on top (admin
+        // request, 2026-12-15): nobody opens Late/OT Pay/Deduction to read
+        // the zeros first, they want who has the most. Name and Branch are
+        // words, where A-Z is the natural first order and Z-A first would
+        // just look like a bug. A second click flips it, same as before.
+        currentSortDir = TEXT_SORT_KEYS.indexOf(key) === -1 ? 'desc' : 'asc';
       }
       applySortAndRender();
     });
