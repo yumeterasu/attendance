@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.5" />
+<meta name="app-version" content="2026-12-15.6" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -824,6 +824,16 @@
     font-weight: 700;
     letter-spacing: 0.02em;
   }
+  /* "Who is in their LAST probation month" -- sits in the toolbar row right
+     of the Refresh button (Monthly only), so the people about to pass are
+     visible the moment the page opens without scanning the table. Hidden
+     while empty (:empty) so it never adds a blank gap to the row; the bottom
+     margin centers it against the 45px Refresh button beside it, since the
+     row is bottom-aligned for the labelled fields. */
+  .probation-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 440px; margin-bottom: 9px; }
+  .probation-notice:empty { display: none; }
+  .probation-notice .probation-notice-label { font-size: 12px; font-weight: 700; color: var(--warn-text); margin-right: 2px; }
+  .probation-notice .probation-pill { margin-top: 0; font-size: 12px; padding: 2px 9px; }
   .probation-pill.passed { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
   .dept-flag { width: 18px; height: 12px; margin-left: 6px; vertical-align: -1px; border: 1px solid rgba(20, 30, 50, 0.18); border-radius: 2px; box-sizing: content-box; }
   .full-name { display: block; max-width: 124px; white-space: normal; overflow-wrap: anywhere; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
@@ -1438,6 +1448,8 @@
         <span id="calendarRefreshIcon">↻</span> <span data-i18n="refresh">Refresh</span>
       </button>
 
+      <div class="probation-notice" id="probationNotice" style="display:none;"></div>
+
       <div class="spacer"></div>
       <p class="fiscal-hint" id="fiscalHint" style="display:none;"></p>
     </div>
@@ -1738,6 +1750,7 @@
       probationBadge: function (n, of) { return 'Probation ' + n + '/' + of; },
       probationBadgeTitle: function (n, of) { return 'Month ' + n + ' of ' + of + ' counted toward probation'; },
       probationPassed: 'Passed probation',
+      probationFinalMonthTitle: 'Last probation month — passes next month',
       probationPassedTitle: 'First month after finishing probation',
       annualLeaveOverBudgetTitle: function (n) { return 'Annual Leave used: ' + n + ' days — exceeds the 6-day entitlement for this fiscal year, needs a retroactive payroll deduction.'; },
       viewerName: 'Viewer',
@@ -1824,6 +1837,7 @@
       probationBadge: function (n, of) { return '試用期間 ' + n + '/' + of; },
       probationBadgeTitle: function (n, of) { return '試用期間 ' + of + 'か月のうち ' + n + 'か月目'; },
       probationPassed: '試用期間終了',
+      probationFinalMonthTitle: '試用期間の最終月 — 来月から試用期間終了',
       probationPassedTitle: '試用期間を終えた最初の月',
       annualLeaveOverBudgetTitle: function (n) { return '取得済みの年次有給: ' + n + '日 — 今会計年度の6日の上限を超えています。給与の遡及控除が必要です。'; },
       viewerName: 'ビューアー',
@@ -1914,6 +1928,7 @@
     if (loginErrorInfo) loginError.textContent = resolveErrorText(loginErrorInfo);
     updateFiscalHint();
     if (lastEmployees.length) applySortAndRender();
+    renderProbationNotice();
     var errorStateEl = document.getElementById('errorState');
     if (errorStateEl.style.display === 'block' && monthlyErrorInfo) {
       document.getElementById('errorMessage').textContent = resolveErrorText(monthlyErrorInfo);
@@ -2913,6 +2928,23 @@
   // this only draws it. '' for everyone with no status (existing staff, non-
   // Thai, a month outside the probation window, and every "All" row, where
   // the backend sends null).
+  // Names of everyone in their LAST (3/3) probation month for the month on
+  // screen, shown in the toolbar beside Refresh. Kept as data, not HTML, so a
+  // language switch can redraw it without a refetch. Built from the full
+  // payload rather than lastEmployees, so a person whose row happens to be
+  // hidden as empty (isEmptyMonthlyRow) is still announced.
+  var probationFinalMonthNames = [];
+  var probationFinalMonthOf = 3;
+
+  function renderProbationNotice() {
+    var el = document.getElementById('probationNotice');
+    if (!probationFinalMonthNames.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<span class="probation-notice-label">' + escapeHtml(t('probationBadge')(probationFinalMonthOf, probationFinalMonthOf)) + '</span>' +
+      probationFinalMonthNames.map(function (name) {
+        return '<span class="probation-pill" title="' + escapeHtml(t('probationFinalMonthTitle')) + '">' + escapeHtml(name) + '</span>';
+      }).join('');
+  }
+
   function probationBadgeHtml(emp) {
     var p = emp.probation;
     if (!p) return '';
@@ -3047,6 +3079,11 @@
   }
 
   function renderSummaryResult(data) {
+    probationFinalMonthNames = data.employees
+      .filter(function (emp) { return emp.probation && emp.probation.phase === 'probation' && emp.probation.month === emp.probation.of; })
+      .map(function (emp) { return emp.name; });
+    if (data.employees.length) probationFinalMonthOf = (data.employees.filter(function (e) { return e.probation && e.probation.of; })[0] || { probation: { of: 3 } }).probation.of;
+    renderProbationNotice();
     // Also what every sort/modal-reopen below reads, so a hidden row can never
     // reappear through one of those paths.
     lastEmployees = data.employees.filter(function (emp) { return !isEmptyMonthlyRow(emp); });
@@ -3111,6 +3148,10 @@
     document.getElementById('emptyState').style.display = 'none';
     document.getElementById('summaryTable').style.display = 'none';
     document.getElementById('monthlyPrintBtn').disabled = true;
+    // A load in flight (or one that fails) must not leave the PREVIOUS
+    // month's names sitting next to a table that no longer matches them.
+    probationFinalMonthNames = [];
+    renderProbationNotice();
     hideStaleBanner('monthlyStaleBanner');
 
     apiGet('dashboardSummary', {
@@ -3214,6 +3255,7 @@
     document.getElementById('monthField'),
     document.getElementById('refreshBtn'),
     document.getElementById('monthlyPrintBtn'),
+    document.getElementById('probationNotice'),
     fiscalHint // already cached above -- same node, not a fresh lookup
   ];
   var toolbarDailyEls = [
