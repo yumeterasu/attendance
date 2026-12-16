@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-15.7" />
+<meta name="app-version" content="2026-12-16.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1052,6 +1052,21 @@
     color: var(--warn-text);
     font-variant-numeric: tabular-nums;
   }
+  /* One color per leave type, so a row can be read by color without reading
+     the words (real feedback, 2026-12-16 -- every type used to share the one
+     amber above, which is also the Probation pill's color). Class names are
+     the same i18n keys LEAVE_TYPE_I18N_KEY maps to, so the table's badges and
+     the leave detail popup share these rules and can't drift apart. Green is
+     avoided (money pills) and so is amber (Probation). Red is used only for
+     Unpaid, which appears in the popup alone and matches its own red column.
+     The amber base rule above is now just the fallback for a leave type
+     nobody has given a color yet. */
+  .leave-badge.leaveAnnual { background: #E5EEFF; color: #2456C9; }
+  .leave-badge.leaveSick { background: #FDE6EF; color: #B4235F; }
+  .leave-badge.leavePaidSpecial { background: #EFE9FD; color: #5B3BBF; }
+  .leave-badge.leaveSubstitutional { background: #DCF3F1; color: #0E6F68; }
+  .leave-badge.leaveMaternity { background: #E3E7EF; color: #3D4A63; }
+  .leave-badge.leaveUnpaid { background: var(--danger-bg); color: var(--danger-text); }
 
   /* .card's own border-radius (16px) rounds its corners by clipping
      (overflow:hidden) -- fine for a card with padding around its content,
@@ -2366,11 +2381,11 @@
       // appears in leaveDetail's per-day modal (opened by leaveHtml below),
       // which lists every leave type regardless.
       var leaveBadges = [];
-      if (emp.leave.annual) leaveBadges.push(t('leaveAnnual') + ' ' + formatLeaveCount(emp.leave.annual));
-      if (emp.leave.sick) leaveBadges.push(t('leaveSick') + ' ' + formatLeaveCount(emp.leave.sick));
-      if (emp.leave.paidSpecial) leaveBadges.push(t('leavePaidSpecial') + ' ' + formatLeaveCount(emp.leave.paidSpecial));
-      if (emp.leave.substitutional) leaveBadges.push(t('leaveSubstitutional') + ' ' + formatLeaveCount(emp.leave.substitutional));
-      if (emp.leave.maternity) leaveBadges.push(t('leaveMaternity') + ' ' + formatLeaveCount(emp.leave.maternity));
+      if (emp.leave.annual) leaveBadges.push({ type: 'leaveAnnual', count: emp.leave.annual });
+      if (emp.leave.sick) leaveBadges.push({ type: 'leaveSick', count: emp.leave.sick });
+      if (emp.leave.paidSpecial) leaveBadges.push({ type: 'leavePaidSpecial', count: emp.leave.paidSpecial });
+      if (emp.leave.substitutional) leaveBadges.push({ type: 'leaveSubstitutional', count: emp.leave.substitutional });
+      if (emp.leave.maternity) leaveBadges.push({ type: 'leaveMaternity', count: emp.leave.maternity });
       // A real <button> whenever there's at least one leave day this period
       // (clicking it opens the per-day detail modal, see "Leave detail
       // modal" below) -- same "nonzero -> clickable" treatment as the
@@ -2380,7 +2395,7 @@
       // underlying Schedule scan), but leaveDetail is what the modal
       // actually renders, so that's the one this guards.
       var leaveHtml = leaveBadges.length
-        ? '<button type="button" class="leave-badges-btn">' + leaveBadges.map(function (b) { return '<span class="leave-badge">' + b + '</span>'; }).join('') + '</button>'
+        ? '<button type="button" class="leave-badges-btn">' + leaveBadges.map(function (b) { return '<span class="leave-badge ' + b.type + '">' + t(b.type) + ' ' + formatLeaveCount(b.count) + '</span>'; }).join('') + '</button>'
         : '<span class="pill zero">—</span>';
 
       // Monthly-only detail (lateDetail/overDetail are only ever populated
@@ -2676,9 +2691,10 @@
     var monthNames = t('months');
     return detail.map(function (d) {
       var dateStr = monthNames[d.month - 1] + ' ' + d.day;
-      var typeLabel = t(LEAVE_TYPE_I18N_KEY[d.type] || d.type);
+      var typeKey = LEAVE_TYPE_I18N_KEY[d.type] || d.type;
+      var typeLabel = t(typeKey);
       if (d.half) typeLabel += ' (' + t('leaveModalHalfDay') + ')';
-      return '<div class="modal-row"><span>' + escapeHtml(dateStr) + '</span><span class="amt">' + escapeHtml(typeLabel) + '</span></div>';
+      return '<div class="modal-row"><span>' + escapeHtml(dateStr) + '</span><span class="leave-badge ' + escapeHtml(typeKey) + '">' + escapeHtml(typeLabel) + '</span></div>';
     }).join('');
   }
 
