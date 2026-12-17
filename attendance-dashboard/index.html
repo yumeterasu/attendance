@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-16.1" />
+<meta name="app-version" content="2026-12-17.1" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -921,6 +921,13 @@
     max-width: 360px;
     padding: 22px 22px 18px;
     box-shadow: 0 24px 60px rgba(18, 21, 28, 0.22);
+    /* Never taller than the window: a long list (47 days of Maternity Leave,
+       real feedback 2026-12-17) used to grow the card past the top and bottom
+       of the screen, hiding the name, the close button and the footer with no
+       way to scroll to them. .modal-list below is the one part that scrolls. */
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
   }
   .modal-head {
     display: flex;
@@ -943,7 +950,17 @@
     flex-shrink: 0;
   }
   .modal-close:hover { color: var(--text); }
-  .modal-list { margin: 16px 0; }
+  /* min-height:0 is what lets a flex child shrink below its content and
+     actually scroll. The negative right margin + equal padding keeps the
+     scrollbar off the right-hand values without narrowing the rows. */
+  .modal-list {
+    margin: 16px -8px 16px 0;
+    padding-right: 8px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .modal-row {
     display: flex;
     justify-content: space-between;
@@ -2681,19 +2698,45 @@
     'Maternity Leave': 'leaveMaternity'
   };
 
-  // One row per leave day, date + type (+ a "Half day" suffix for a Half
-  // Day Leave cell). `month`/`year` are stamped onto every entry by BOTH
-  // branches of getDashboardSummaryData_ (Report.gs), not just the "All"
-  // one the way specialAllowanceDetail's `month` is -- so unlike
-  // buildAllowanceModalRows above, this never needs an isAllMonths branch.
+  // One row per leave day -- except that an unbroken run of full days of the
+  // same type is folded into a single "first - last" row with its day count
+  // (real feedback, 2026-12-17: Maternity Leave listed 47 identical rows).
+  // A Half Day never joins a run, so its "Half day" suffix is never lost.
+  // `month`/`year` are stamped onto every entry by BOTH branches of
+  // getDashboardSummaryData_ (Report.gs), not just the "All" one the way
+  // specialAllowanceDetail's `month` is -- so unlike buildAllowanceModalRows
+  // above, the labels never need an isAllMonths branch. The calendar year,
+  // needed only to tell whether two dates are next to each other (Dec 31 ->
+  // Jan 1, or the end of February), isn't in the entry: it's the selected
+  // year, plus one for Jan-Mar in the April-March fiscal "All" view.
+  function leaveDayNumber(d) {
+    var year = Number(yearSelect.value) + (monthSelect.value === 'All' && d.month <= 3 ? 1 : 0);
+    return Date.UTC(year, d.month - 1, d.day) / 86400000;
+  }
+
   function buildLeaveModalRows(detail) {
     if (!detail || !detail.length) return '';
     var monthNames = t('months');
-    return detail.map(function (d) {
+    var runs = [];
+    detail.forEach(function (d) {
+      var run = runs[runs.length - 1];
+      if (run && !d.half && !run.first.half && d.type === run.first.type && leaveDayNumber(d) === leaveDayNumber(run.last) + 1) {
+        run.last = d;
+        run.days += 1;
+      } else {
+        runs.push({ first: d, last: d, days: 1 });
+      }
+    });
+    return runs.map(function (run) {
+      var d = run.first;
       var dateStr = monthNames[d.month - 1] + ' ' + d.day;
       var typeKey = LEAVE_TYPE_I18N_KEY[d.type] || d.type;
       var typeLabel = t(typeKey);
       if (d.half) typeLabel += ' (' + t('leaveModalHalfDay') + ')';
+      if (run.days > 1) {
+        dateStr += ' – ' + (run.last.month === d.month ? '' : monthNames[run.last.month - 1] + ' ') + run.last.day;
+        typeLabel += ' ' + run.days;
+      }
       return '<div class="modal-row"><span>' + escapeHtml(dateStr) + '</span><span class="leave-badge ' + escapeHtml(typeKey) + '">' + escapeHtml(typeLabel) + '</span></div>';
     }).join('');
   }
