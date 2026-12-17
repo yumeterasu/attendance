@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.5" />
+<meta name="app-version" content="2026-12-17.6" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1428,6 +1428,9 @@
     #calendarTable th, #calendarTable td { padding: 3px 1px; line-height: 10px; height: 18px; }
     #calendarTable tbody tr { height: 18px; }
     #calendarTable th:first-child, #calendarTable td:first-child { width: 90px; }
+    /* The screen-sized flag is taller than this 10px line and would grow
+       every row, pushing a full roster onto a second page. */
+    #calendarTable .dept-flag { width: 12px; height: 8px; margin-left: 3px; vertical-align: 0; }
     #calendarTable th:not(:first-child), #calendarTable td:not(:first-child) { width: 28px; }
   }
   @page { size: A3 portrait; margin: 12mm; }
@@ -3536,7 +3539,7 @@
       // (see below), never string-concatenated into this markup --
       // escapeHtml() doesn't escape quotes, same reasoning as the Daily
       // chip's own branchTitle.
-      var rowHtml = '<td>' + escapeHtml(emp.name) + '</td>';
+      var rowHtml = '<td>' + escapeHtml(emp.name) + departmentFlagHtml(emp) + '</td>';
       for (var d = 1; d <= lastCalendarDaysInMonth; d++) {
         var mark = emp.days && emp.days[d];
         // An OT/SP mark colors the WHOLE cell (its own td.ot/td.sp
