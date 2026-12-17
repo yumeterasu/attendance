@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.2" />
+<meta name="app-version" content="2026-12-17.3" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -345,6 +345,21 @@
      just cuts it off) at the standard 140px. */
   #monthField { flex-basis: 178px; }
   .controls .field select { cursor: pointer; }
+  /* Wider than the other boxes so "All departments" isn't clipped. */
+  .controls #deptFilterField { flex-basis: 180px; }
+  /* Toolbar field labels (Year/Month/Date/Department) are hidden to keep the
+     toolbar card short (real feedback, 2026-12-17) -- the value in each box
+     already says what it is. Visually hidden rather than removed, so screen
+     readers still announce each control by name. */
+  .controls .field label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 
   .refresh-btn {
     display: inline-flex;
@@ -725,6 +740,46 @@
      ~36px further now -- accepted, the Monthly view is a desktop view. */
   thead th[data-sort="unpaidLeaveDays"], thead th[data-sort="unpaidLeaveDeduction"] { white-space: nowrap; }
   thead th[data-sort="leaveTotal"] { min-width: 78px; }
+  /* The Japanese fallback font is taller than the Latin one, so with the
+     default "normal" line height every label, toolbar and table row grew by
+     a pixel or a few on switching language and pushed everything below it
+     down (real feedback, 2026-12-17). Form controls don't inherit
+     line-height on their own, hence the second selector. */
+  body, button, select, input { line-height: 1.35; }
+  /* Header buttons and the role label are right-aligned in one row, so any
+     text-width change in one of them slid all the others sideways. Each
+     minimum is the wider of its EN/JA natural widths. */
+  .header-right button[id$="PrintBtn"] { min-width: 92px; justify-content: center; }
+  #whoamiName { display: inline-block; min-width: 64px; text-align: center; }
+  /* Same column widths in both languages (real feedback, 2026-12-17: every
+     column jumped when switching EN <-> 日本語, because auto layout sizes each
+     one to whichever header is showing). Each width below is the wider of
+     the two languages' natural widths, measured in headless Chrome (OT Pay
+     and Deduction also leave room for a six-digit amount). Leave has no width
+     on purpose: it takes what is left, and its badges wrap inside it. The
+     line height is pinned too, since the Japanese fallback font is taller
+     than the Latin one and nudged row heights. Only on screens wide enough
+     for the full 1212px card -- narrower windows and printing keep the old
+     auto layout, which squeezes better than fixed columns would. */
+  @media screen and (min-width: 1260px) {
+    #summaryTable { table-layout: fixed; }
+    #summaryTable th, #summaryTable td { line-height: 1.35; }
+    /* 2px less on each side of every cell hands about 48px to Leave, enough for
+       two Japanese badges to share a line the way the English ones do, so a
+       row does not get taller just from switching language. */
+    #summaryTable thead th, #summaryTable tbody td { padding-left: 5px; padding-right: 5px; }
+    #summaryTable thead th[data-sort="name"] { width: 134px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="branch"] { width: 90px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="daysWorked"] { width: 72px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="lateCount"] { width: 52px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="overCount"] { width: 72px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="otMinutes"] { width: 78px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="otQuarters"] { width: 106px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="otPay"] { width: 98px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="specialAllowance"] { width: 104px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="unpaidLeaveDays"] { width: 108px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="unpaidLeaveDeduction"] { width: 96px; min-width: 0; max-width: none; }
+  }
   /* Rounds the corners #monthlyView .card's overflow:hidden used to clip
      for free (see that rule's own comment) -- top corners only need it on
      thead (opaque #F4F7FD background); tbody td itself has no background,
@@ -1465,7 +1520,7 @@
       <div class="field" id="deptFilterField" style="display:none;">
         <label for="deptFilterSelect" data-i18n="deptFilterLabel">Department</label>
         <select id="deptFilterSelect">
-          <option value="All" data-i18n="deptFilterAll">All</option>
+          <option value="All" data-i18n="deptFilterAll">All departments</option>
           <option value="Japanese" data-i18n="deptFilterJapanese">Japanese</option>
           <option value="Thai" data-i18n="deptFilterThai">Thai</option>
         </select>
@@ -1730,7 +1785,7 @@
       tabDaily: 'Daily',
       tabCalendar: 'OT / Special',
       deptFilterLabel: 'Department',
-      deptFilterAll: 'All',
+      deptFilterAll: 'All departments',
       deptFilterJapanese: 'Japanese',
       deptFilterThai: 'Thai',
       calendarAllMonthsNotice: 'Pick a specific month — this view doesn\'t support "All (fiscal year)".',
@@ -1818,7 +1873,7 @@
       tabDaily: '日次',
       tabCalendar: 'OT・特別出勤',
       deptFilterLabel: '部署',
-      deptFilterAll: 'すべて',
+      deptFilterAll: 'すべての部署',
       deptFilterJapanese: '日本人',
       deptFilterThai: 'タイ人',
       calendarAllMonthsNotice: '特定の月を選択してください —「全期間(会計年度)」はこの画面では表示できません。',

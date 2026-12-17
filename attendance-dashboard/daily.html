@@ -10,7 +10,7 @@
      days otherwise has no way to know a newer version was ever shipped.
      Independent of index.html's own app-version tag -- each file's
      checkForUpdate() only ever re-fetches itself (location.pathname). -->
-<meta name="app-version" content="2026-12-15.4" />
+<meta name="app-version" content="2026-12-17.3" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -275,6 +275,19 @@
   }
 
   .controls .field { margin-bottom: 0; }
+  /* Toolbar field labels (Year/Month/Date/Department) are hidden to keep the
+     toolbar card short (real feedback, 2026-12-17) -- the value in each box
+     already says what it is. Visually hidden rather than removed, so screen
+     readers still announce each control by name. */
+  .controls .field label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   /* The Daily date picker always reads DD/MM/YYYY. A native date input
      formats its own text from the browser's locale (an English-US Chrome
      shows MM/DD/YYYY) and offers no way to override it, so its text is made
