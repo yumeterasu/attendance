@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.3" />
+<meta name="app-version" content="2026-12-17.4" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1103,11 +1103,20 @@
      in the group opens the per-day detail modal, same "nonzero -> clickable"
      treatment the Allowance pill already has. Resets the <button> UA
      stylesheet (border/background/padding/text-align) back to looking
-     exactly like the plain .leave-badges div it replaces. */
+     exactly like the plain .leave-badges div it replaces.
+     Stacked one type per line rather than wrapping side by side (requested
+     2026-12-17): on screen the column was wide enough to pair two badges on
+     some rows and not others, so the same type landed in a different spot on
+     every row. The narrower printed page already stacked them, which read
+     better. It also makes a row's height depend only on how many types it
+     has, never on how wide the English or Japanese labels happen to be.
+     align-items keeps each pill hugging its own text instead of stretching
+     to the column's width. */
   button.leave-badges-btn {
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 5px;
-    flex-wrap: wrap;
     border: none;
     background: none;
     padding: 0;
