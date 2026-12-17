@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.4" />
+<meta name="app-version" content="2026-12-17.5" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -756,7 +756,10 @@
      one to whichever header is showing). Each width below is the wider of
      the two languages' natural widths, measured in headless Chrome (OT Pay
      and Deduction also leave room for a six-digit amount). Leave has no width
-     on purpose: it takes what is left, and its badges wrap inside it. The
+     on purpose: it takes what is left, which the other widths keep down to
+     about 138px -- just past the longest one-per-line badge, since any more
+     was empty space (real feedback, 2026-12-17). Name and Branch get the
+     room it gave up, so full names and "Phrom Phong" are not crammed. The
      line height is pinned too, since the Japanese fallback font is taller
      than the Latin one and nudged row heights. Only on screens wide enough
      for the full 1212px card -- narrower windows and printing keep the old
@@ -764,21 +767,24 @@
   @media screen and (min-width: 1260px) {
     #summaryTable { table-layout: fixed; }
     #summaryTable th, #summaryTable td { line-height: 1.35; }
-    /* 2px less on each side of every cell hands about 48px to Leave, enough for
-       two Japanese badges to share a line the way the English ones do, so a
-       row does not get taller just from switching language. */
+    /* 2px less on each side than the auto layout below, so twelve fixed
+       columns fit the card without squeezing any header. */
     #summaryTable thead th, #summaryTable tbody td { padding-left: 5px; padding-right: 5px; }
-    #summaryTable thead th[data-sort="name"] { width: 134px; min-width: 0; max-width: none; }
-    #summaryTable thead th[data-sort="branch"] { width: 90px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="name"] { width: 170px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="branch"] { width: 106px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="daysWorked"] { width: 72px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="lateCount"] { width: 52px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="overCount"] { width: 72px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="otMinutes"] { width: 78px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="otQuarters"] { width: 106px; min-width: 0; max-width: none; }
-    #summaryTable thead th[data-sort="otPay"] { width: 98px; min-width: 0; max-width: none; }
-    #summaryTable thead th[data-sort="specialAllowance"] { width: 104px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="otPay"] { width: 104px; min-width: 0; max-width: none; }
+    #summaryTable thead th[data-sort="specialAllowance"] { width: 108px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="unpaidLeaveDays"] { width: 108px; min-width: 0; max-width: none; }
     #summaryTable thead th[data-sort="unpaidLeaveDeduction"] { width: 96px; min-width: 0; max-width: none; }
+    /* The 124px cap on .full-name exists to stop a long legal name stretching
+       an auto-sized column. Here the column is fixed at 170px, so the cap
+       would only wrap a name that has room to stay on one line. */
+    #summaryTable .full-name { max-width: none; }
   }
   /* Rounds the corners #monthlyView .card's overflow:hidden used to clip
      for free (see that rule's own comment) -- top corners only need it on
