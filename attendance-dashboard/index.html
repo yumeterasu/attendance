@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.7" />
+<meta name="app-version" content="2026-12-17.8" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -3229,7 +3229,7 @@
   // either would make that data silently disappear from the Dashboard.
   // Display-only; the backend payload, the Summary tab, and the PDF are
   // untouched, and the row reappears the moment any of these becomes nonzero.
-  // Not applied to the current calendar month (see renderSummaryResult).
+  // Only applied to past months and "All" (see renderSummaryResult).
   function isEmptyMonthlyRow(emp) {
     if (emp.daysWorked) return false;
     if (emp.lateCount || emp.overCount || emp.otMinutes || emp.otQuarters) return false;
@@ -3247,15 +3247,16 @@
     renderProbationNotice();
     // Also what every sort/modal-reopen below reads, so a hidden row can never
     // reappear through one of those paths.
-    // The month still running keeps everyone (requested 2026-12-17): early in
-    // a month, or for someone who simply hasn't come in yet, an all-zero row
-    // is real information and a missing name reads as a lost employee. The
-    // backend already sends every Active person, so showing all it sends is
-    // enough. Other months, and the "All" view (month is the word 'All', so
-    // it never matches), still drop empty rows.
+    // The month still running and the months ahead keep everyone (requested
+    // 2026-12-17): there, an all-zero row just means "nothing yet", and a
+    // missing name (or a wholly empty page for next month) reads as lost
+    // data. The backend already sends every Active person, so showing all it
+    // sends is enough. Finished months and the "All" view still drop empty
+    // rows.
     var today = new Date();
-    var isCurrentMonth = Number(data.year) === today.getFullYear() && Number(data.month) === today.getMonth() + 1;
-    lastEmployees = data.employees.filter(function (emp) { return isCurrentMonth || !isEmptyMonthlyRow(emp); });
+    var isCurrentOrFutureMonth = data.month !== 'All' &&
+      Number(data.year) * 12 + Number(data.month) >= today.getFullYear() * 12 + today.getMonth() + 1;
+    lastEmployees = data.employees.filter(function (emp) { return isCurrentOrFutureMonth || !isEmptyMonthlyRow(emp); });
     currentSortKey = null;
     currentSortDir = 'asc';
 
