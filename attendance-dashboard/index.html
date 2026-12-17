@@ -8,7 +8,7 @@
      the live page for this tag and shows a "new version available" banner
      when it no longer matches what's running in memory. A tab left open for
      days otherwise has no way to know a newer version was ever shipped. -->
-<meta name="app-version" content="2026-12-17.1" />
+<meta name="app-version" content="2026-12-17.2" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -971,6 +971,7 @@
     color: var(--text);
   }
   .modal-row:last-child { border-bottom: none; }
+  .modal-row-undated .leave-badges { justify-content: flex-end; }
   .modal-row .amt { font-variant-numeric: tabular-nums; font-weight: 700; flex-shrink: 0; }
   /* Late/Over detail rows only (requested 2026-11-24) -- reuses the same
      --late-text red the Late/Over pills in the table itself already use, so
@@ -1798,6 +1799,7 @@
       allowanceModalPeriodAll: function (year) { return 'All (fiscal year) ' + year; },
       leaveModalTotal: 'Total days',
       leaveModalHalfDay: 'Half day',
+      leaveModalUndated: 'No dates on record',
       detailModalMinutesSuffix: 'min'
     },
     ja: {
@@ -1885,6 +1887,7 @@
       allowanceModalPeriodAll: function (year) { return '全期間(会計年度) ' + year; },
       leaveModalTotal: '合計日数',
       leaveModalHalfDay: '半休',
+      leaveModalUndated: '日付の記録なし',
       detailModalMinutesSuffix: '分'
     }
   };
@@ -2741,6 +2744,29 @@
     }).join('');
   }
 
+  // The table's counts can be larger than the dated list: a month typed into
+  // the Historical Summary sheet (before this system went live) has a count
+  // per leave type but no day-level record, so it reaches emp.leave and never
+  // leaveDetail. Without this the popup's total disagreed with the badges it
+  // was opened from (real feedback, 2026-12-17: 58 here, 63.5 in the table).
+  // Whatever the counts have that the dates don't becomes its own row.
+  function undatedLeave(emp) {
+    var fields = { annual: 'Annual Leave', sick: 'Sick Leave', paidSpecial: 'Paid Special Leave',
+      substitutional: 'Substitutional Leave', maternity: 'Maternity Leave', unpaid: 'Unpaid Leave' };
+    return Object.keys(fields).reduce(function (out, key) {
+      var dated = leaveDetailTotalDays((emp.leaveDetail || []).filter(function (d) { return d.type === fields[key]; }));
+      var missing = ((emp.leave && emp.leave[key]) || 0) - dated;
+      if (missing > 0) out.push({ typeKey: LEAVE_TYPE_I18N_KEY[fields[key]], days: missing });
+      return out;
+    }, []);
+  }
+
+  function buildUndatedLeaveRow(undated) {
+    if (!undated.length) return '';
+    return '<div class="modal-row modal-row-undated"><span>' + escapeHtml(t('leaveModalUndated')) + '</span><span class="leave-badges">' +
+      undated.map(function (u) { return '<span class="leave-badge ' + u.typeKey + '">' + escapeHtml(t(u.typeKey)) + ' ' + formatLeaveCount(u.days) + '</span>'; }).join('') + '</span></div>';
+  }
+
   // Half Day entries count 0.5 toward this total, same convention
   // countLeavesForEmployee_/leaveDetailForEmployee_ (Report.gs) already use
   // for the per-type counts the table's badges show.
@@ -2753,8 +2779,10 @@
     leaveModalSub.textContent = monthSelect.value === 'All'
       ? t('allowanceModalPeriodAll')(yearSelect.value)
       : t('allowanceModalPeriod')(t('months')[Number(monthSelect.value) - 1], yearSelect.value);
-    leaveModalList.innerHTML = buildLeaveModalRows(emp.leaveDetail);
-    leaveModalTotalAmt.textContent = formatLeaveCount(leaveDetailTotalDays(emp.leaveDetail));
+    var undated = undatedLeave(emp);
+    leaveModalList.innerHTML = buildUndatedLeaveRow(undated) + buildLeaveModalRows(emp.leaveDetail);
+    leaveModalTotalAmt.textContent = formatLeaveCount(leaveDetailTotalDays(emp.leaveDetail) +
+      undated.reduce(function (sum, u) { return sum + u.days; }, 0));
     // Read back by the "Copy link" button and by setLanguage()'s re-render
     // hook -- same reasoning as allowanceModalOverlay.dataset.empName above.
     leaveModalOverlay.dataset.empName = emp.name;
