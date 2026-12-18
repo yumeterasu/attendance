@@ -1772,11 +1772,23 @@ function menuFillMissedPunches_() {
  * second OUT row carrying the real OT -- the same "latest row wins" pattern
  * already relied on elsewhere (findAllOutRowsForDate_, Cancel Wrong OT/
  * Convert OUT to OUT OT), not a new concept introduced here.
- * Never overwrites an IN or OUT that's already recorded for someone that
- * day -- each is checked independently (getEmployeeIdsWithTypeOnDate_), so
- * someone already fully punched is skipped entirely, and someone with only
- * one half already recorded (e.g. a real IN tap before the kiosk died) gets
- * just the missing half filled in.
+ * Always writes BOTH IN and OUT for everyone scheduled and not marked
+ * absent, even when they already have an IN and/or OUT recorded that day
+ * (admin decision, 2026-12-18 -- this used to skip whichever half already
+ * existed, which left a day half-fixed whenever a real tap had landed before
+ * the kiosk died and the admin had to fill the rest in by hand). Nothing is
+ * ever overwritten or deleted: the new rows sit alongside the existing ones,
+ * and which row counts is decided by the same rule every report already
+ * uses (aggregateMonthLogs_, Report.gs) -- the EARLIEST IN of the day and the
+ * LATEST OUT of the day, the latter carrying its own OT. So a real "OUT OT"
+ * tapped after shift end still wins over the shift-end OUT written here and
+ * keeps its OT, exactly as the admin asked. The flip side, also accepted: a
+ * real late IN (say 08:30) now loses to this command's on-time IN (08:00)
+ * unless that person is named in the LATE prompt below, and a real early
+ * OUT loses to the shift-end OUT. getEmployeeIdsWithTypeOnDate_ is still
+ * read, only to tell the admin in the final summary how many people already
+ * had records, so a day that wasn't actually an outage doesn't get bulk-
+ * marked without anyone noticing.
  *
  * An overnight shift (end clock-time <= start clock-time, e.g. a picked
  * "Special 22:00-06:00") gets its OUT written on the following calendar
@@ -1848,7 +1860,7 @@ function menuBulkMarkAttendance_() {
     if (name && minutes) lateMinutesByName[name] = minutes;
   });
 
-  var inAdded = 0, inSkipped = 0, outAdded = 0, outSkipped = 0, absentCount = 0, errors = [];
+  var inAdded = 0, inHadExisting = 0, outAdded = 0, outHadExisting = 0, absentCount = 0, errors = [];
   var checkedInIds = getEmployeeIdsWithTypeOnDate_(date, 'IN');
   var checkedOutIds = getEmployeeIdsWithTypeOnDate_(date, 'OUT');
 
@@ -1869,12 +1881,9 @@ function menuBulkMarkAttendance_() {
     var inTime = new Date(year, month - 1, day, startTime.hour, startTime.minute, 0);
     inTime = new Date(inTime.getTime() + lateMinutes * 60000);
 
-    if (checkedInIds[String(emp.EmployeeID)]) {
-      inSkipped++;
-    } else {
-      recordBackdatedAttendance_(emp.EmployeeID, 'IN', inTime, false, s.shift);
-      inAdded++;
-    }
+    if (checkedInIds[String(emp.EmployeeID)]) inHadExisting++;
+    recordBackdatedAttendance_(emp.EmployeeID, 'IN', inTime, false, s.shift);
+    inAdded++;
 
     var endTime = getShiftEndTime_(s.shift);
     if (!endTime) { errors.push(emp.Name + ': could not read shift end time'); return; }
@@ -1887,16 +1896,13 @@ function menuBulkMarkAttendance_() {
     var outDay = day + (endMinutes <= startMinutes ? 1 : 0);
     var outTime = new Date(year, month - 1, outDay, endTime.hour, endTime.minute, 0);
 
-    if (checkedOutIds[String(emp.EmployeeID)]) {
-      outSkipped++;
-    } else {
-      recordBackdatedAttendance_(emp.EmployeeID, 'OUT', outTime, false, s.shift);
-      outAdded++;
-    }
+    if (checkedOutIds[String(emp.EmployeeID)]) outHadExisting++;
+    recordBackdatedAttendance_(emp.EmployeeID, 'OUT', outTime, false, s.shift);
+    outAdded++;
   });
 
-  var msg = 'IN: added ' + inAdded + ', skipped ' + inSkipped + ' (already recorded).\n' +
-    'OUT: added ' + outAdded + ', skipped ' + outSkipped + ' (already recorded).\n' +
+  var msg = 'IN: added ' + inAdded + ' (' + inHadExisting + ' already had an IN that day -- the earliest IN counts).\n' +
+    'OUT: added ' + outAdded + ' (' + outHadExisting + ' already had an OUT that day -- the latest OUT counts, including any OUT OT).\n' +
     'Marked absent (skipped): ' + absentCount + '.';
   if (errors.length) msg += '\n\nErrors:\n' + errors.join('\n');
   ui.alert('Done', msg, ui.ButtonSet.OK);
