@@ -740,6 +740,20 @@ export default function KioskScreen({ navigation }: Props) {
   const [breakMinutesRemaining, setBreakMinutesRemaining] = useState<number | null>(null);
   const [breakMinutesOver, setBreakMinutesOver] = useState<number | null>(null);
   const [breakMinutesIsEstimate, setBreakMinutesIsEstimate] = useState(false);
+  // Live "if you come back right now" projection for someone mid-break
+  // (requested 2026-12-18): breakMinutesRemaining above only ever counts
+  // COMPLETED rounds (sumCompletedBreakMinutesToday_, Attendance.gs), so an
+  // employee 20 minutes into a break used to see "60 min left" on the
+  // confirm screen and only learn the real figure after tapping Confirm.
+  // breakMinutesUsedTotal keeps the unclamped completed-rounds total (the
+  // clamped remaining/over pair can't be added to), currentBreakStartedAt the
+  // open round's start, and breakNowTick just re-renders the line every 15s
+  // while it's showing. Purely display -- nothing here is ever written to the
+  // offline queue or the break-minutes cache, which still only change on a
+  // real Confirm exactly as before.
+  const [breakMinutesUsedTotal, setBreakMinutesUsedTotal] = useState<number | null>(null);
+  const [currentBreakStartedAt, setCurrentBreakStartedAt] = useState<string | null>(null);
+  const [breakNowTick, setBreakNowTick] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   // Mirrors isProcessing but read/written synchronously -- same reasoning as
   // isChangingScheduleMonthRef below: state doesn't land until the next
@@ -901,6 +915,8 @@ export default function KioskScreen({ navigation }: Props) {
     setBreakMinutesRemaining(null);
     setBreakMinutesOver(null);
     setBreakMinutesIsEstimate(false);
+    setBreakMinutesUsedTotal(null);
+    setCurrentBreakStartedAt(null);
     setLookupIssue(null);
     setForcedOffline(false);
   };
@@ -999,6 +1015,7 @@ export default function KioskScreen({ navigation }: Props) {
     setBreakMinutesRemaining(Math.max(0, DAILY_BREAK_BUDGET_MINUTES - totalUsedMinutes));
     setBreakMinutesOver(minutesOverBudget_(totalUsedMinutes) ?? null);
     setBreakMinutesIsEstimate(isEstimate);
+    setBreakMinutesUsedTotal(totalUsedMinutes);
   };
 
   // totalMinutesUsedToday (added 2026-10-16): optional only because it's
@@ -1046,6 +1063,7 @@ export default function KioskScreen({ navigation }: Props) {
     // showing now.
     if (pin !== displayedPinRef.current) return;
     setOnBreak(onBreak);
+    setCurrentBreakStartedAt(onBreak ? breakStartedAt : null);
     setAlreadyCheckedInToday(onShift);
     setOnShiftToday(onShiftToday);
     if (totalMinutesUsedToday != null) applyBreakMinutesDisplay(totalMinutesUsedToday, false);
@@ -1243,6 +1261,16 @@ export default function KioskScreen({ navigation }: Props) {
     if (hour >= AUTO_IN_START_HOUR && hour < AUTO_IN_END_HOUR && !alreadyCheckedInToday) setSelection('IN');
   }, [lookupName, onBreak]);
 
+  // Keeps the mid-break "if you come back now" line (see
+  // currentBreakStartedAt's own comment) moving while someone lingers on the
+  // confirm screen -- 15s is plenty for a whole-minute figure, and the
+  // interval only exists while that line can actually be showing.
+  useEffect(() => {
+    if (!lookupName || !onBreak || !currentBreakStartedAt) return;
+    const id = setInterval(() => setBreakNowTick((t) => t + 1), 15000);
+    return () => clearInterval(id);
+  }, [lookupName, onBreak, currentBreakStartedAt]);
+
   // Falls back to the on-device PIN->Name->shifts copy (see
   // employeeDirectory) when there's truly no way to reach the server --
   // returns whether a match was found.
@@ -1256,7 +1284,7 @@ export default function KioskScreen({ navigation }: Props) {
     // could fire once against a stale "not checked in yet" default and
     // never get a second chance to correct itself. Setting everything
     // together here lands it all in the same render instead.
-    const [{ trusted: hasFreshBreakRecord, onBreak: onBreakNow }, { hasRecord: hasLocalCheckinRecordToday, checkedIn: checkedInNow }] = await Promise.all([
+    const [{ trusted: hasFreshBreakRecord, onBreak: onBreakNow, startedAt: localBreakStartedAt }, { hasRecord: hasLocalCheckinRecordToday, checkedIn: checkedInNow }] = await Promise.all([
       getTrustedLocalBreakState(value),
       getLocalCheckedInRecordToday(value)
     ]);
@@ -1293,6 +1321,12 @@ export default function KioskScreen({ navigation }: Props) {
     // live server answer whenever one's reachable.
     const onBreakResolved = hasFreshBreakRecord ? onBreakNow : local.onBreak;
     setOnBreak(onBreakResolved);
+    // Start time follows whichever source onBreakResolved itself came from,
+    // so the "if you come back now" line can never pair one source's onBreak
+    // with the other's start time. Null (no line) when the directory says on
+    // break but never sent a start time -- better no projection than one
+    // measured from a made-up "now".
+    setCurrentBreakStartedAt(onBreakResolved ? (hasFreshBreakRecord ? localBreakStartedAt : local.breakStartedAt) ?? null : null);
     if (!hasFreshBreakRecord) {
       // This device never confirmed anything about this PIN itself --
       // adopt the directory's answer now (tagged 'adopted', not
@@ -2918,23 +2952,68 @@ export default function KioskScreen({ navigation }: Props) {
               transient feedback card after confirming a break action, so
               there was no way to just check your remaining budget without
               committing to a Start Break/Back from Break tap first. */}
-          {breakMinutesRemaining != null && (
-            <View style={styles.breakStatusRow}>
-              <Text style={styles.breakStatusText}>
-                Break left today / เวลาพักที่เหลือวันนี้:{' '}
-                <Text style={styles.breakStatusValue}>
-                  {breakMinutesIsEstimate ? '~' : ''}
-                  {breakMinutesRemaining} min
+          {breakMinutesRemaining != null && (() => {
+            // Mid-break: project what Back from Break would leave if
+            // confirmed right now -- completed rounds plus this open round,
+            // with the same per-round BREAK_WALK_DISCOUNT_MINUTES the server
+            // (recordBreak_'s thisSessionMinutes) and the offline estimate
+            // (queueOffline's breakSessionMinutes) both apply, so this
+            // figure normally matches the success card shown a moment later.
+            // It can still differ by about a minute: this re-renders only
+            // every 15s and rounds against the tablet clock, while the
+            // server rounds against its own clock when the request arrives.
+            // Known accepted limitation, not compensated for: online,
+            // breakStartedAt is the server's timestamp and Date.now() is the
+            // tablet's, so a tablet clock that runs AHEAD overstates elapsed
+            // time by the same amount (Math.max(0, ...) only guards a clock
+            // that runs behind). Android's network time keeps that to
+            // seconds in practice; a real fix would need the lookup response
+            // to carry server time, a backend change not worth it for a
+            // display-only hint.
+            //
+            // MAX_PROJECTED_BREAK_MS caught in review before shipping: a
+            // 'confirmed' break record on this device is trusted forever
+            // (breakState.ts), so a break started here and ended on ANOTHER
+            // tablet this one never heard back from leaves a days-old
+            // startedAt behind. Offline, that fed straight into this line as
+            // "On break 1440 min / Over by 1380 min". No real break runs
+            // this long, so past the cap this falls back to the plain
+            // completed-rounds line, exactly what showed before this feature.
+            // Also falls back whenever either input is missing.
+            void breakNowTick; // read so the 15s interval re-renders this block
+            const MAX_PROJECTED_BREAK_MS = 8 * 60 * 60 * 1000;
+            const startedMs = onBreak && currentBreakStartedAt ? new Date(currentBreakStartedAt).getTime() : NaN;
+            const elapsedMs = Date.now() - startedMs;
+            const projecting = breakMinutesUsedTotal != null && !Number.isNaN(startedMs) && elapsedMs < MAX_PROJECTED_BREAK_MS;
+            const elapsedRaw = projecting ? Math.max(0, Math.round(elapsedMs / 60000)) : 0;
+            const projectedTotal = projecting ? (breakMinutesUsedTotal as number) + Math.max(0, elapsedRaw - BREAK_WALK_DISCOUNT_MINUTES) : 0;
+            const shownRemaining = projecting ? Math.max(0, DAILY_BREAK_BUDGET_MINUTES - projectedTotal) : breakMinutesRemaining;
+            const shownOver = projecting ? minutesOverBudget_(projectedTotal) ?? null : breakMinutesOver;
+            const approx = breakMinutesIsEstimate ? '~' : '';
+            return (
+              <View style={styles.breakStatusRow}>
+                {/* Elapsed time rides on the SAME line rather than its own
+                    row, so being mid-break doesn't make this block taller
+                    and push Confirm further down the 800x1340 portrait
+                    screen (review note) -- at 14.5px the combined line still
+                    fits one line at that width. */}
+                <Text style={styles.breakStatusText}>
+                  {projecting ? 'Left if you return now / เหลือถ้ากลับตอนนี้' : 'Break left today / เวลาพักที่เหลือวันนี้'}:{' '}
+                  <Text style={styles.breakStatusValue}>
+                    {approx}
+                    {shownRemaining} min
+                  </Text>
+                  {breakMinutesIsEstimate && <Text style={styles.breakStatusEstimateTag}> (estimate)</Text>}
+                  {projecting && <Text> · พักมาแล้ว {elapsedRaw} นาที</Text>}
                 </Text>
-                {breakMinutesIsEstimate && <Text style={styles.breakStatusEstimateTag}> (estimate)</Text>}
-              </Text>
-              {breakMinutesOver != null && (
-                <Text style={styles.breakStatusOver}>
-                  {breakMinutesIsEstimate ? '~' : ''}Over by {breakMinutesOver} min / เกินมา {breakMinutesOver} นาที
-                </Text>
-              )}
-            </View>
-          )}
+                {shownOver != null && (
+                  <Text style={styles.breakStatusOver}>
+                    {approx}Over by {shownOver} min / เกินมา {shownOver} นาที
+                  </Text>
+                )}
+              </View>
+            );
+          })()}
 
           {/* Hidden entirely while on break -- IN is impossible (already
               clocked in), and OUT/OUT OT, though technically valid (a

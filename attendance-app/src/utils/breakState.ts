@@ -247,12 +247,18 @@ export async function getLocalBreakStartedAt(pin: string): Promise<string | null
  * BreakRecord's own comment). Checked as `=== 'confirmed'`, not
  * `!== 'adopted'`, so both 'adopted' and missing take the bounded path.
  */
-export async function getTrustedLocalBreakState(pin: string): Promise<{ trusted: boolean; onBreak: boolean }> {
+// `startedAt` (added 2026-12-18) rides along on the same single read so
+// tryLocalLookup can show a live "break left if you come back now" figure on
+// the confirm screen while someone is mid-break (see KioskScreen's
+// currentBreakStartedAt) without a second AsyncStorage round trip on this hot
+// path. Display-only -- the offline Back from Break estimate still reads its
+// own start time through getLocalBreakStartedAt exactly as before.
+export async function getTrustedLocalBreakState(pin: string): Promise<{ trusted: boolean; onBreak: boolean; startedAt: string | null }> {
   const map = await readMap();
   const record = map[pin];
   if (record) {
     if (record.source === 'confirmed') {
-      return { trusted: true, onBreak: record.onBreak };
+      return { trusted: true, onBreak: record.onBreak, startedAt: record.onBreak ? record.startedAt : null };
     }
     // elapsed >= 0 guards against a backward device-clock adjustment (an
     // NTP resync after being offline, or a manual time change) between
@@ -262,9 +268,16 @@ export async function getTrustedLocalBreakState(pin: string): Promise<{ trusted:
     // failure mode this bound exists to prevent for a genuine guess (see
     // this file's own v2 comment).
     const elapsed = Date.now() - record.recordedAt;
+    // startedAt deliberately null on this bounded (non-'confirmed') path --
+    // caught in review: tryLocalLookup's adoptDirectoryBreakState call
+    // substitutes a made-up "now" when the directory says on break but sent
+    // no start time, so an adopted record's startedAt can't be told apart
+    // from an invented one. Feeding it to the mid-break projection would
+    // under-report a real break as "on break 0-2 min"; null just shows the
+    // plain completed-rounds line instead.
     if (elapsed >= 0 && elapsed < LOCAL_TRUST_WINDOW_MS) {
-      return { trusted: true, onBreak: record.onBreak };
+      return { trusted: true, onBreak: record.onBreak, startedAt: null };
     }
   }
-  return { trusted: false, onBreak: false };
+  return { trusted: false, onBreak: false, startedAt: null };
 }
